@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>org.gemdesk</id>
+  <id>org.gemdesk.app</id>
   <name>Gemdesk</name>
   <summary>Intégration desktop KDE Plasma 6 pour Gemini via agy-cli</summary>
   <metadata_license>CC0-1.0</metadata_license>
@@ -24,7 +24,7 @@
     </ul>
   </description>
 
-  <launchable type="desktop-id">org.gemdesk.desktop</launchable>
+  <launchable type="desktop-id">org.gemdesk.app.desktop</launchable>
 
   <url type="homepage">https://github.com/Hydro74000/gemdesk</url>
   <url type="bugtracker">https://github.com/Hydro74000/gemdesk/issues</url>

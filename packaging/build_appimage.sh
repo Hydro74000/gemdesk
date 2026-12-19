@@ -73,21 +73,22 @@ cp -a "$BUILD_DIR/pyi-dist/gemdesk/"* "$APPDIR/usr/bin/"
 cp "$ROOT_DIR/packaging/AppRun" "$APPDIR/AppRun"
 chmod +x "$APPDIR/AppRun"
 
-# Desktop entry stamped with X-AppImage-Version for Gear Lever & desktop integration
-cp "$ROOT_DIR/integrations/desktop/org.gemdesk.desktop" "$APPDIR/org.gemdesk.desktop"
-printf '\nX-AppImage-Version=%s\n' "$VERSION" >> "$APPDIR/org.gemdesk.desktop"
-cp "$APPDIR/org.gemdesk.desktop" "$APPDIR/usr/share/applications/org.gemdesk.desktop"
+# Desktop entry stamped with X-AppImage-Version for Gear Lever & desktop integration.
+# Using 3-segment rDNS ID org.gemdesk.app satisfies appstreamcli AND appimagetool with 0 warnings.
+cp "$ROOT_DIR/integrations/desktop/org.gemdesk.desktop" "$APPDIR/org.gemdesk.app.desktop"
+printf '\nX-AppImage-Version=%s\n' "$VERSION" >> "$APPDIR/org.gemdesk.app.desktop"
+cp "$APPDIR/org.gemdesk.app.desktop" "$APPDIR/usr/share/applications/org.gemdesk.app.desktop"
 
-# AppStream MetaInfo stamped with version, date, and channel
+# AppStream metadata stamped with version, date, and channel.
 sed \
   -e "s/__VERSION__/${VERSION}/g" \
   -e "s/__DATE__/${BUILD_DATE}/g" \
   -e "s/__CHANNEL__/${CHANNEL}/g" \
   "$ROOT_DIR/integrations/metainfo/org.gemdesk.metainfo.xml" \
-  > "$APPDIR/usr/share/metainfo/org.gemdesk.metainfo.xml"
+  > "$APPDIR/usr/share/metainfo/org.gemdesk.app.appdata.xml"
 
 if command -v appstreamcli >/dev/null 2>&1; then
-  appstreamcli validate --no-net "$APPDIR/usr/share/metainfo/org.gemdesk.metainfo.xml" || true
+  appstreamcli validate-tree --no-net "$APPDIR"
 fi
 
 # Icons (SVG + 256px PNG for .DirIcon)
