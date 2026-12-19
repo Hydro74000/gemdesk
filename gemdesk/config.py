@@ -70,7 +70,7 @@ class Settings:
     agy_binary: str = "agy"
     default_model: str = ""   # "" = use Google/agy server default (then remembers last used)
     default_effort: str = ""  # "" = use Google/agy server default (then remembers last used)
-    default_mode: str = "default"
+    default_mode: str = "auto"
     default_cwd: str = field(default_factory=lambda: str(Path.home()))
     sandbox: bool = False
     notifications: bool = True

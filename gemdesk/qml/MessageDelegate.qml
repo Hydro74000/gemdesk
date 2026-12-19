@@ -270,7 +270,6 @@ Item {
                         text: root.thought.trim()
                         color: backend.theme.textMuted
                         font.pixelSize: 11
-                        lineHeight: 1.38
                         wrapMode: Text.Wrap
                     }
                 }
@@ -436,7 +435,6 @@ Item {
                 text: root.rawText
                 color: backend.theme.text
                 font.pixelSize: backend.settingsMap.font_size || 13
-                lineHeight: 1.38
                 wrapMode: Text.Wrap
             }
 

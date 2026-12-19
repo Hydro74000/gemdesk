@@ -414,6 +414,54 @@ Window {
                     }
                 }
             }
+
+            // ── Discreet inline Model / Reflection / Permission Mode row (Quickbar & Floating Chat) ──
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 4
+
+                CompactSelectPill {
+                    iconName: "spark"
+                    options: backend.modelOptions
+                    currentValue: backend.currentModel
+                    placeholder: "Modèle"
+                    tooltipText: "Modèle actif"
+                    maxLabelWidth: 130
+                    onOptionSelected: (val) => backend.setModel(val)
+                }
+
+                CompactSelectPill {
+                    iconName: "brain"
+                    options: backend.effortOptions
+                    currentValue: backend.currentEffort
+                    placeholder: "Réflexion"
+                    tooltipText: "Niveau de réflexion"
+                    maxLabelWidth: 70
+                    onOptionSelected: (val) => backend.setEffort(val)
+                }
+
+                CompactSelectPill {
+                    iconName: "shield"
+                    options: backend.modeOptions
+                    currentValue: backend.currentMode
+                    placeholder: "Auto"
+                    tooltipText: "Mode de permission"
+                    accentHighlight: backend.currentMode !== "default"
+                    maxLabelWidth: 92
+                    onOptionSelected: (val) => backend.setMode(val)
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Text {
+                    visible: !backend.hudExpanded
+                    text: backend.currentCwdShort
+                    color: backend.theme.textMuted
+                    font.pixelSize: 10
+                    elide: Text.ElideMiddle
+                    Layout.maximumWidth: 140
+                }
+            }
         }
 
         // Bottom-right resize grip for expanded floating chat mode (Wayland native)

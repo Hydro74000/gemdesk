@@ -821,7 +821,10 @@ class GemdeskController(QObject):
                     }
                     for o in options
                 ]
-                self._current_mode = current or self._current_mode
+                if self._settings.default_mode:
+                    self._current_mode = self._settings.default_mode
+                elif current:
+                    self._current_mode = current
         self.configChanged.emit()
 
     @Slot(str)
@@ -1020,6 +1023,7 @@ class GemdeskController(QObject):
             self._messages_model.replace_all(built)
         self._active_assistant_row = -1
         self._apply_session_config(res)
+        self._apply_preferred_defaults_async(sid)
         self._set_status("Prêt")
         self.scrollToBottom.emit()
 

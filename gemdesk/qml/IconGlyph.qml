@@ -56,6 +56,10 @@ Item {
             return '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="none" stroke="' + s + '" stroke-width="2" stroke-linejoin="round"/><polyline points="14 2 14 8 20 8" fill="none" stroke="' + s + '" stroke-width="2" stroke-linejoin="round"/>'
         case "image":
             return '<rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="' + s + '" stroke-width="2"/><circle cx="8.5" cy="8.5" r="1.5" fill="' + s + '"/><polyline points="21 15 16 10 5 21" fill="none" stroke="' + s + '" stroke-width="2" stroke-linejoin="round"/>'
+        case "spark":
+            return '<path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z" fill="none" stroke="' + s + '" stroke-width="1.9" stroke-linejoin="round"/>'
+        case "shield":
+            return '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="none" stroke="' + s + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
         default:
             return '<circle cx="12" cy="12" r="5" fill="none" stroke="' + s + '" stroke-width="2"/>'
         }

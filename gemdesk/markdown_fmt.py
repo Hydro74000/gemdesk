@@ -18,10 +18,12 @@ _HR_RE = re.compile(r"^\s*(?:---+|___+|\*\*\*+)\s*$")
 
 # NOTE: Qt's QTextDocument / QML Text.RichText ignores CSS shorthand `margin: X Y;`
 # and requires explicit `margin-top` / `margin-bottom` / `margin-left` properties.
-_P_STYLE = "margin-top: 0px; margin-bottom: 10px; line-height: 145%;"
-_LI_STYLE = "margin-top: 2px; margin-bottom: 5px; line-height: 145%;"
-_LIST_TOP_STYLE = "margin-top: 4px; margin-bottom: 10px;"
-_LIST_NESTED_STYLE = "margin-top: 3px; margin-bottom: 3px;"
+# Keep normal intra-line spacing (no artificial line-height stretch) and only add
+# vertical margins at real paragraph/block boundaries.
+_P_STYLE = "margin-top: 0px; margin-bottom: 10px;"
+_LI_STYLE = "margin-top: 0px; margin-bottom: 1px;"
+_LIST_TOP_STYLE = "margin-top: 2px; margin-bottom: 10px;"
+_LIST_NESTED_STYLE = "margin-top: 1px; margin-bottom: 1px;"
 
 
 def _indent_width(prefix: str) -> int:
@@ -96,8 +98,8 @@ def markdown_to_qt_html(
             content = "<br/>".join(_format_inline(ln, code_bg, accent) for ln in quote_lines)
             parts.append(
                 f'<blockquote style="margin-top: 6px; margin-bottom: 10px; margin-left: 8px; '
-                f'padding-left: 10px; border-left: 3px solid {accent}; color: {muted}; '
-                f'line-height: 145%;">{content}</blockquote>'
+                f'padding-left: 10px; border-left: 3px solid {accent}; color: {muted};">'
+                f'{content}</blockquote>'
             )
             quote_lines.clear()
 
@@ -199,7 +201,7 @@ def markdown_to_qt_html(
             text = _format_inline(h_match.group(2), code_bg, accent)
             parts.append(
                 f'<p style="font-size: {sizes[level]}; font-weight: bold; '
-                f'margin-top: {top_margin}; margin-bottom: 6px; line-height: 135%;">{text}</p>'
+                f'margin-top: {top_margin}; margin-bottom: 6px;">{text}</p>'
             )
             continue
 

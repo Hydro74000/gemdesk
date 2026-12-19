@@ -708,66 +708,6 @@ ApplicationWindow {
                             }
                         }
 
-                        // Model selector
-                        ComboBox {
-                            id: modelBox
-                            Layout.preferredWidth: 165
-                            model: backend.modelOptions
-                            textRole: "name"
-                            valueRole: "value"
-                            currentIndex: {
-                                for (var i = 0; i < backend.modelOptions.length; i++) {
-                                    if (backend.modelOptions[i].value === backend.currentModel) return i
-                                }
-                                return -1
-                            }
-                            onActivated: (idx) => {
-                                if (idx >= 0 && idx < backend.modelOptions.length) {
-                                    backend.setModel(backend.modelOptions[idx].value)
-                                }
-                            }
-                        }
-
-                        // Effort selector
-                        ComboBox {
-                            id: effortBox
-                            Layout.preferredWidth: 96
-                            model: backend.effortOptions
-                            textRole: "name"
-                            valueRole: "value"
-                            currentIndex: {
-                                for (var i = 0; i < backend.effortOptions.length; i++) {
-                                    if (backend.effortOptions[i].value === backend.currentEffort) return i
-                                }
-                                return -1
-                            }
-                            onActivated: (idx) => {
-                                if (idx >= 0 && idx < backend.effortOptions.length) {
-                                    backend.setEffort(backend.effortOptions[idx].value)
-                                }
-                            }
-                        }
-
-                        // Mode selector
-                        ComboBox {
-                            id: modeBox
-                            Layout.preferredWidth: 128
-                            model: backend.modeOptions
-                            textRole: "name"
-                            valueRole: "value"
-                            currentIndex: {
-                                for (var i = 0; i < backend.modeOptions.length; i++) {
-                                    if (backend.modeOptions[i].value === backend.currentMode) return i
-                                }
-                                return -1
-                            }
-                            onActivated: (idx) => {
-                                if (idx >= 0 && idx < backend.modeOptions.length) {
-                                    backend.setMode(backend.modeOptions[idx].value)
-                                }
-                            }
-                        }
-
                         Button {
                             visible: !backend.connected
                             text: "Reconnecter"
@@ -1412,6 +1352,45 @@ ApplicationWindow {
                                         color: parent.parent.recActive ? backend.theme.danger : backend.theme.text
                                     }
                                 }
+                            }
+
+                            // Subtle divider before inline model / effort / mode selectors
+                            Rectangle {
+                                width: 1
+                                height: 16
+                                color: backend.theme.border
+                                opacity: 0.7
+                            }
+
+                            CompactSelectPill {
+                                iconName: "spark"
+                                options: backend.modelOptions
+                                currentValue: backend.currentModel
+                                placeholder: "Modèle"
+                                tooltipText: "Modèle actif"
+                                maxLabelWidth: 136
+                                onOptionSelected: (val) => backend.setModel(val)
+                            }
+
+                            CompactSelectPill {
+                                iconName: "brain"
+                                options: backend.effortOptions
+                                currentValue: backend.currentEffort
+                                placeholder: "Réflexion"
+                                tooltipText: "Niveau de réflexion"
+                                maxLabelWidth: 74
+                                onOptionSelected: (val) => backend.setEffort(val)
+                            }
+
+                            CompactSelectPill {
+                                iconName: "shield"
+                                options: backend.modeOptions
+                                currentValue: backend.currentMode
+                                placeholder: "Auto"
+                                tooltipText: "Mode de permission"
+                                accentHighlight: backend.currentMode !== "default"
+                                maxLabelWidth: 96
+                                onOptionSelected: (val) => backend.setMode(val)
                             }
 
                             Item { Layout.fillWidth: true }

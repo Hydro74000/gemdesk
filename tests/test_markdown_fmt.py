@@ -15,16 +15,17 @@ class TestMarkdownFmt(unittest.TestCase):
         self.assertIn("<i>italique</i>", html)
         self.assertIn("code &lt;1&gt;", html)
 
-    def test_explicit_qt_margins_and_line_height(self) -> None:
-        html = markdown_to_qt_html("Paragraphe 1.\n\nParagraphe 2.")
+    def test_explicit_qt_margins_without_artificial_line_stretch(self) -> None:
+        html = markdown_to_qt_html("Ligne 1\nLigne 2\n\nParagraphe 2.")
         # Qt QTextDocument ignores CSS shorthand `margin: X Y;` — must emit explicit margin-top/bottom
         self.assertNotIn("margin:", html)
+        self.assertNotIn("line-height:", html)
+        self.assertIn("Ligne 1<br/>Ligne 2", html)
         self.assertIn("margin-top:", html)
         self.assertIn("margin-bottom: 10px;", html)
-        self.assertIn("line-height: 145%;", html)
         # Last paragraph trims bottom margin cleanly
         self.assertTrue(html.endswith("Paragraphe 2.</p>"))
-        self.assertIn('margin-bottom: 0px;', html)
+        self.assertIn("margin-bottom: 0px;", html)
 
     def test_fenced_code_block_escaped(self) -> None:
         md = "```python\nprint('<script>alert(1)</script>')\n```"

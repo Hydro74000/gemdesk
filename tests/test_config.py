@@ -20,6 +20,7 @@ class TestConfig(unittest.TestCase):
 
             loaded = load_settings(p)
             self.assertEqual(loaded.default_model, "gemini-helium")
+            self.assertEqual(loaded.default_mode, "auto")
             self.assertTrue(loaded.sandbox)
             self.assertEqual(loaded.krunner_prefix, "ai")
             self.assertEqual(len(loaded.recent_projects), 1)
