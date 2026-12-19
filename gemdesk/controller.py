@@ -725,13 +725,19 @@ class GemdeskController(QObject):
         self.currentCwdChanged.emit()
         self.settingsChanged.emit()
 
+        self._current_session_id = ""
+        self._current_session_title = "Nouvelle conversation"
+        self._active_assistant_row = -1
+        self._last_stream_kind = ""
+        self._loading_session = False
+        self._replay_events = []
+        self._messages_model.clear()
+        self._conversations_model.set_active("")
+        self.currentSessionChanged.emit()
+        self.busyChanged.emit()
+        self.queueChanged.emit()
+
         if not self._connected:
-            self._messages_model.clear()
-            self._current_session_id = ""
-            self._current_session_title = "Nouvelle conversation"
-            self.currentSessionChanged.emit()
-            self.busyChanged.emit()
-            self.queueChanged.emit()
             return
 
         self._set_status("Création d'une session…")
@@ -1267,9 +1273,9 @@ class GemdeskController(QObject):
         attachments = list(self._hud_attachments)
         self._hud_attachments.clear()
 
-        if self._current_session_id and self._is_session_busy(self._current_session_id):
+        was_expanded = self._hud_expanded
+        if was_expanded and self._current_session_id and self._is_session_busy(self._current_session_id):
             self._enqueue_prompt(self._current_session_id, prompt_text, attachments)
-            self._hud_expanded = True
             self._hud_status = "Ajouté à la file d'attente"
             self.hudStateChanged.emit()
             return
@@ -1281,7 +1287,19 @@ class GemdeskController(QObject):
         self._hud_status = "Réflexion…"
         self.hudStateChanged.emit()
 
-        if not self._current_session_id:
+        # Submitting from the compact quick bar always starts a fresh conversation
+        # instead of hijacking the last conversation open in the main window.
+        if (not was_expanded) or (not self._current_session_id):
+            self._snapshot_current_session()
+            self._current_session_id = ""
+            self._current_session_title = "Nouvelle conversation"
+            self._active_assistant_row = -1
+            self._last_stream_kind = ""
+            self._messages_model.clear()
+            self._conversations_model.set_active("")
+            self.currentSessionChanged.emit()
+            self.busyChanged.emit()
+            self.queueChanged.emit()
             self._create_and_send(prompt_text, attachments, is_hud=True)
         else:
             self._hud_session_id = self._current_session_id
@@ -1289,11 +1307,13 @@ class GemdeskController(QObject):
 
     def _create_and_send(self, prompt_text: str, attachments: list[dict[str, str]], *, is_hud: bool) -> None:
         cwd = self._current_cwd or str(Path.home())
+        self._session_gen += 1
+        gen = self._session_gen
 
         def worker() -> None:
             try:
                 res = self._acp.session_new(cwd, timeout=25.0)
-                self._sessionCreatedSignal.emit(res, cwd)
+                self._sessionCreatedSignal.emit(res, f"{gen}\x00{cwd}")
                 sid = str(res.get("sessionId", ""))
                 if is_hud:
                     self._hud_session_id = sid

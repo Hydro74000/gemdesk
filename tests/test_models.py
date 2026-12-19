@@ -193,6 +193,37 @@ class TestConversationsModel(unittest.TestCase):
         self.assertEqual(ctrl.queuedCount, 0)
         self.assertEqual(dispatched[-1], ("s1", "Auto next", False))
 
+    def test_hud_quickbar_starts_new_conversation_instead_of_reusing_main(self) -> None:
+        import sys
+        from unittest.mock import MagicMock
+        from PySide6.QtCore import QCoreApplication
+        from gemdesk.controller import GemdeskController
+
+        _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
+        ctrl = GemdeskController()
+        ctrl._connected = True
+        ctrl._acp = MagicMock()
+        ctrl._current_session_id = "main-sess-1"
+        ctrl._current_session_title = "Old Main Chat"
+        ctrl._hud_expanded = False
+
+        created: list[str] = []
+        dispatched: list[str] = []
+        ctrl._create_and_send = lambda txt, atts, *, is_hud: created.append(txt)
+        ctrl._dispatch_prompt = lambda sid, txt, atts, *, is_hud, immediate_push=False: dispatched.append(sid)
+
+        # Compact quick bar MUST create a new conversation, not append to main-sess-1
+        ctrl.sendHudPrompt("Quick question")
+        self.assertEqual(created, ["Quick question"])
+        self.assertEqual(dispatched, [])
+        self.assertEqual(ctrl._current_session_id, "")
+
+        # Expanded floating chat continues the active conversation
+        ctrl._current_session_id = "hud-sess-2"
+        ctrl._hud_expanded = True
+        ctrl.sendHudPrompt("Follow up")
+        self.assertEqual(dispatched, ["hud-sess-2"])
+
 
 if __name__ == "__main__":
     unittest.main()
