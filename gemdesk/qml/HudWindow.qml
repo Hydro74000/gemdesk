@@ -1,0 +1,364 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Window {
+    id: hud
+    objectName: "hudWindow"
+    property int expandedWidth: 780
+    property int expandedHeight: 620
+    property int compactWidth: 740
+
+    width: backend.hudExpanded ? expandedWidth : compactWidth
+    height: backend.hudExpanded ? expandedHeight : Math.max(82, container.implicitHeight + 6)
+    minimumWidth: 520
+    minimumHeight: backend.hudExpanded ? 320 : 72
+    color: "transparent"
+    flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Window
+    visible: false
+    title: "Gemdesk HUD — " + backend.currentSessionTitle
+
+    onVisibleChanged: {
+        if (visible) {
+            hudInput.forceActiveFocus()
+            if (backend.hudExpanded && hudMessagesView.count > 0) {
+                Qt.callLater(function() { hudMessagesView.positionViewAtEnd() })
+            }
+        }
+    }
+
+    Connections {
+        target: backend
+        function onScrollToBottom() {
+            if (hud.visible && backend.hudExpanded && hudMessagesView.count > 0) {
+                Qt.callLater(function() { hudMessagesView.positionViewAtEnd() })
+            }
+        }
+    }
+
+    function submit() {
+        var txt = hudInput.text.trim()
+        if (!txt && backend.hudAttachments.length === 0) return
+        hudInput.text = ""
+        backend.sendHudPrompt(txt)
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.WindowShortcut
+        onActivated: hud.hide()
+    }
+
+    Shortcut {
+        sequence: "Ctrl+N"
+        context: Qt.WindowShortcut
+        onActivated: backend.openHudNewConversation()
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Shift+M"
+        context: Qt.WindowShortcut
+        onActivated: backend.promoteHudToMain()
+    }
+
+    Rectangle {
+        id: container
+        anchors.fill: backend.hudExpanded ? parent : undefined
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        radius: 14
+        color: backend.theme.card
+        border.color: backend.theme.accent
+        border.width: 1.5
+        implicitHeight: col.implicitHeight + 20
+
+        ColumnLayout {
+            id: col
+            anchors.fill: backend.hudExpanded ? parent : undefined
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 10
+            spacing: 8
+
+            // ── Draggable header (visible in expanded floating chat mode) ──
+            Rectangle {
+                Layout.fillWidth: true
+                visible: backend.hudExpanded
+                height: 32
+                radius: 8
+                color: backend.theme.surfaceAlt
+
+                MouseArea {
+                    anchors.fill: parent
+                    onPressed: hud.startSystemMove()
+                }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 4
+                    spacing: 8
+
+                    Rectangle {
+                        width: 8
+                        height: 8
+                        radius: 4
+                        color: backend.pendingPermissionCount > 0 ? backend.theme.warning
+                             : !backend.connected ? backend.theme.danger
+                             : backend.busy ? backend.theme.accent
+                             : backend.theme.success
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: backend.currentSessionTitle + " · " + backend.currentCwdShort
+                        color: backend.theme.text
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+
+                    ToolButton {
+                        implicitWidth: 26
+                        implicitHeight: 26
+                        text: "+"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Nouvelle conversation (Ctrl+N)"
+                        onClicked: backend.openHudNewConversation()
+                    }
+                    ToolButton {
+                        implicitWidth: 26
+                        implicitHeight: 26
+                        text: "⤡"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Réduire en barre rapide"
+                        onClicked: {
+                            hud.expandedWidth = hud.width
+                            hud.expandedHeight = hud.height
+                            backend.setHudExpanded(false)
+                        }
+                    }
+                    ToolButton {
+                        implicitWidth: 26
+                        implicitHeight: 26
+                        text: "↗"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Basculer en fenêtre complète (Ctrl+Shift+M)"
+                        onClicked: backend.promoteHudToMain()
+                    }
+                    ToolButton {
+                        implicitWidth: 26
+                        implicitHeight: 26
+                        text: "×"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Masquer (Échap)"
+                        onClicked: hud.hide()
+                    }
+                }
+            }
+
+            // ── Full multi-turn conversation list (expanded floating mode) ──
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: backend.hudExpanded
+                radius: 10
+                color: backend.theme.surface
+                border.color: backend.theme.border
+                border.width: 1
+                clip: true
+
+                Text {
+                    anchors.centerIn: parent
+                    visible: hudMessagesView.count === 0
+                    text: "Nouvelle discussion flottante — écrivez ci-dessous"
+                    color: backend.theme.textMuted
+                    font.pixelSize: 12
+                }
+
+                ListView {
+                    id: hudMessagesView
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    clip: true
+                    spacing: 6
+                    model: backend.messagesModel
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    delegate: MessageDelegate {}
+                }
+            }
+
+            // ── Permission card (both modes) ──
+            PermissionCard {
+                Layout.fillWidth: true
+                permission: backend.pendingPermission
+            }
+
+            // ── Attachment chips ──
+            Flow {
+                Layout.fillWidth: true
+                visible: backend.hudAttachments.length > 0
+                spacing: 6
+
+                Repeater {
+                    model: backend.hudAttachments
+                    Rectangle {
+                        required property int index
+                        required property var modelData
+                        radius: 6
+                        color: backend.theme.surfaceAlt
+                        border.color: backend.theme.border
+                        border.width: 1
+                        implicitWidth: hChipRow.implicitWidth + 12
+                        implicitHeight: 22
+
+                        RowLayout {
+                            id: hChipRow
+                            anchors.centerIn: parent
+                            spacing: 5
+                            Text {
+                                text: (modelData.kind === "image" ? "🖼 " : modelData.kind === "audio" ? "🎙 " : "📎 ") + (modelData.name || "fichier")
+                                color: backend.theme.text
+                                font.pixelSize: 11
+                            }
+                            Text {
+                                text: "×"
+                                color: backend.theme.textMuted
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: backend.removeHudAttachment(index)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Status / recording line ──
+            RowLayout {
+                Layout.fillWidth: true
+                visible: (backend.isRecording && backend.recordingTarget === "hud") || backend.hudBusy
+                spacing: 8
+                Text {
+                    Layout.fillWidth: true
+                    text: (backend.isRecording && backend.recordingTarget === "hud")
+                          ? ("Enregistrement vocal… " + backend.recordingSeconds + "s (cliquez ⏹ pour joindre)")
+                          : (backend.hudStatus || backend.statusText)
+                    color: (backend.isRecording && backend.recordingTarget === "hud") ? backend.theme.danger : backend.theme.textMuted
+                    font.pixelSize: 11
+                }
+                Button {
+                    visible: backend.busy || backend.hudBusy
+                    text: "Arrêter"
+                    onClicked: backend.cancelPrompt()
+                }
+            }
+
+            // ── Input bar ──
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Rectangle {
+                    width: 28
+                    height: 28
+                    radius: 8
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "#4285f4" }
+                        GradientStop { position: 1.0; color: "#8e44ad" }
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        text: "✦"
+                        color: "#ffffff"
+                        font.pixelSize: 14
+                        font.weight: Font.Bold
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onPressed: hud.startSystemMove()
+                    }
+                }
+
+                TextField {
+                    id: hudInput
+                    Layout.fillWidth: true
+                    placeholderText: backend.hudExpanded
+                        ? "Continuer la discussion… (Entrée pour envoyer)"
+                        : "Demander à Gemini… (Entrée pour envoyer, Échap pour masquer)"
+                    placeholderTextColor: backend.theme.textMuted
+                    color: backend.theme.text
+                    font.pixelSize: 14
+                    background: null
+                    onAccepted: hud.submit()
+                }
+
+                ToolButton {
+                    text: "📸"
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Capture région"
+                    onClicked: backend.captureScreenshot("region", "hud")
+                }
+                ToolButton {
+                    text: "📋"
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Joindre presse-papiers"
+                    onClicked: backend.attachClipboard("hud")
+                }
+                ToolButton {
+                    text: backend.isRecording && backend.recordingTarget === "hud" ? "⏹" : "🎙"
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Dictée vocale"
+                    onClicked: backend.toggleVoiceRecording("hud")
+                }
+                ToolButton {
+                    visible: !backend.hudExpanded
+                    text: "+"
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Nouvelle conversation"
+                    onClicked: backend.openHudNewConversation()
+                }
+                ToolButton {
+                    visible: !backend.hudExpanded
+                    text: "⤢"
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Ouvrir en discussion flottante complète"
+                    onClicked: backend.setHudExpanded(true)
+                }
+                ToolButton {
+                    visible: !backend.hudExpanded
+                    text: "↗"
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Basculer en fenêtre complète"
+                    onClicked: backend.promoteHudToMain()
+                }
+            }
+        }
+
+        // Bottom-right resize grip for expanded floating chat mode (Wayland native)
+        Item {
+            visible: backend.hudExpanded
+            width: 18
+            height: 18
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+
+            Text {
+                anchors.centerIn: parent
+                text: "◢"
+                font.pixelSize: 10
+                color: backend.theme.textMuted
+                opacity: 0.7
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.SizeFDiagCursor
+                onPressed: hud.startSystemResize(Qt.BottomEdge | Qt.RightEdge)
+            }
+        }
+    }
+}

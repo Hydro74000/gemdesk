@@ -1,0 +1,190 @@
+"""Configuration management, XDG paths, and KDE color-scheme integration."""
+
+from __future__ import annotations
+
+import configparser
+import json
+import os
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+
+def xdg_config_home() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+
+
+def xdg_data_home() -> Path:
+    return Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local/share"))
+
+
+def xdg_cache_home() -> Path:
+    return Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
+
+
+def config_dir() -> Path:
+    return xdg_config_home() / "gemdesk"
+
+
+def settings_path() -> Path:
+    return config_dir() / "settings.json"
+
+
+def cache_dir() -> Path:
+    return xdg_cache_home() / "gemdesk"
+
+
+def project_root() -> Path:
+    import sys
+
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(getattr(sys, "_MEIPASS"))
+    return Path(__file__).resolve().parent.parent
+
+
+@dataclass
+class Settings:
+    """User preferences stored in ~/.config/gemdesk/settings.json."""
+
+    agy_binary: str = "agy"
+    default_model: str = "gemini-4-neon"
+    default_effort: str = "high"
+    default_mode: str = "default"
+    default_cwd: str = field(default_factory=lambda: str(Path.home()))
+    sandbox: bool = False
+    notifications: bool = True
+    notify_on_permission: bool = True
+    notify_on_finish: bool = True
+    start_minimized: bool = False
+    close_to_tray: bool = True
+    usage_refresh_seconds: int = 120
+    krunner_prefix: str = "gem"
+    hud_shortcut_hint: str = "Meta+Shift+G"
+    hud_new_shortcut_hint: str = "Meta+Ctrl+G"
+    audio_sample_rate: int = 16000
+    recent_projects: list[str] = field(default_factory=list)
+    show_thinking_expanded: bool = False
+    font_size: int = 13
+    install_prompt_dismissed: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Settings":
+        valid = {f.name for f in cls.__dataclass_fields__.values()}  # type: ignore[attr-defined]
+        filtered = {k: v for k, v in data.items() if k in valid}
+        if "recent_projects" in filtered and not isinstance(filtered["recent_projects"], list):
+            filtered["recent_projects"] = []
+        return cls(**filtered)
+
+
+def load_settings(path: Path | None = None) -> Settings:
+    target = path or settings_path()
+    if not target.exists():
+        return Settings()
+    try:
+        raw = json.loads(target.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            return Settings.from_dict(raw)
+    except (OSError, json.JSONDecodeError):
+        pass
+    return Settings()
+
+
+def save_settings(settings: Settings, path: Path | None = None) -> None:
+    target = path or settings_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(settings.to_dict(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(target)
+
+
+def add_recent_project(settings: Settings, directory: str, limit: int = 10) -> None:
+    norm = str(Path(directory).expanduser().resolve())
+    items = [p for p in settings.recent_projects if p != norm]
+    items.insert(0, norm)
+    settings.recent_projects = items[:limit]
+
+
+def _rgb_to_hex(rgb_str: str | None, fallback: str) -> str:
+    if not rgb_str:
+        return fallback
+    parts = [p.strip() for p in rgb_str.split(",")]
+    if len(parts) < 3:
+        return fallback
+    try:
+        r, g, b = (max(0, min(255, int(parts[i]))) for i in range(3))
+        return f"#{r:02x}{g:02x}{b:02x}"
+    except ValueError:
+        return fallback
+
+
+def _luminance(hex_color: str) -> float:
+    h = hex_color.lstrip("#")
+    if len(h) != 6:
+        return 0.1
+    r, g, b = int(h[0:2], 16) / 255.0, int(h[2:4], 16) / 255.0, int(h[4:6], 16) / 255.0
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def load_kde_palette(kdeglobals_path: Path | None = None) -> dict[str, Any]:
+    """Read KDE Plasma's kdeglobals colors and return a cohesive Breeze-style palette."""
+    path = kdeglobals_path or (xdg_config_home() / "kdeglobals")
+    cp = configparser.ConfigParser(interpolation=None)
+    if path.exists():
+        try:
+            cp.read(path, encoding="utf-8")
+        except configparser.Error:
+            pass
+
+    def get(section: str, key: str, fallback: str) -> str:
+        if cp.has_section(section) and cp.has_option(section, key):
+            return _rgb_to_hex(cp.get(section, key), fallback)
+        return fallback
+
+    window_bg = get("Colors:Window", "BackgroundNormal", "#202329")
+    is_dark = _luminance(window_bg) < 0.5
+
+    if is_dark:
+        defaults = {
+            "windowBg": window_bg,
+            "surface": get("Colors:View", "BackgroundNormal", "#181a1f"),
+            "surfaceAlt": get("Colors:View", "BackgroundAlternate", "#262a33"),
+            "sidebar": "#1b1e24",
+            "card": "#252932",
+            "cardHover": "#2d323e",
+            "border": "#363c48",
+            "text": get("Colors:Window", "ForegroundNormal", "#eff0f1"),
+            "textMuted": get("Colors:Window", "ForegroundInactive", "#a1a9b1"),
+            "accent": get("Colors:Window", "ForegroundActive", "#3daee9"),
+            "accentHover": get("Colors:Window", "DecorationHover", "#55a1cd"),
+            "accentSoft": "#1f3a4d",
+            "success": get("Colors:Window", "ForegroundPositive", "#27ae60"),
+            "warning": get("Colors:Window", "ForegroundNeutral", "#f67400"),
+            "danger": get("Colors:Window", "ForegroundNegative", "#da4453"),
+            "userBubble": "#243b55",
+            "codeBg": "#14161b",
+        }
+    else:
+        defaults = {
+            "windowBg": window_bg,
+            "surface": get("Colors:View", "BackgroundNormal", "#fcfcfc"),
+            "surfaceAlt": get("Colors:View", "BackgroundAlternate", "#eff0f1"),
+            "sidebar": "#eef0f2",
+            "card": "#ffffff",
+            "cardHover": "#e8ecef",
+            "border": "#cfd5db",
+            "text": get("Colors:Window", "ForegroundNormal", "#232629"),
+            "textMuted": get("Colors:Window", "ForegroundInactive", "#6c757d"),
+            "accent": get("Colors:Window", "ForegroundActive", "#1d99f3"),
+            "accentHover": get("Colors:Window", "DecorationHover", "#3daee9"),
+            "accentSoft": "#d8eefb",
+            "success": get("Colors:Window", "ForegroundPositive", "#27ae60"),
+            "warning": get("Colors:Window", "ForegroundNeutral", "#f67400"),
+            "danger": get("Colors:Window", "ForegroundNegative", "#da4453"),
+            "userBubble": "#dceeff",
+            "codeBg": "#f3f5f7",
+        }
+    defaults["isDark"] = is_dark
+    return defaults

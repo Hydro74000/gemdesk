@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Gemdesk local build & AppImage outputs
+.build/
+*.AppImage
+*.AppImage.zsync
+*.AppImage.sha256
+
+# Keep our hand-authored PyInstaller spec
+!packaging/gemdesk.spec

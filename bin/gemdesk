@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+ROOT_DIR="$(cd -P "$(dirname "$SOURCE")/.." && pwd)"
+
+export PYTHONPATH="${ROOT_DIR}${PYTHONPATH:+:$PYTHONPATH}"
+# Ensure ~/.local/bin is in PATH so `agy` is found from GUI / systemd --user / KRunner
+export PATH="$HOME/.local/bin:$PATH"
+
+PYTHON="/usr/bin/python3"
+if [ ! -x "$PYTHON" ]; then
+  PYTHON="$(command -v python3)"
+fi
+
+exec "$PYTHON" -m gemdesk "$@"

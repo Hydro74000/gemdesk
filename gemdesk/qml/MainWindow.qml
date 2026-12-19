@@ -1,0 +1,1078 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
+import QtQuick.Layouts
+
+ApplicationWindow {
+    id: win
+    objectName: "mainWindow"
+    width: 1180
+    height: 780
+    minimumWidth: 820
+    minimumHeight: 540
+    title: "Gemdesk — " + backend.currentSessionTitle
+    color: backend.theme.windowBg
+    visible: false
+
+    palette.window: backend.theme.windowBg
+    palette.windowText: backend.theme.text
+    palette.base: backend.theme.surface
+    palette.text: backend.theme.text
+    palette.button: backend.theme.card
+    palette.buttonText: backend.theme.text
+    palette.highlight: backend.theme.accent
+    palette.highlightedText: "#ffffff"
+
+    function formatDuration(sec) {
+        var m = Math.floor(sec / 60)
+        var s = sec % 60
+        return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s
+    }
+
+    function sendCurrentPrompt() {
+        var txt = promptInput.text.trim()
+        if (!txt && backend.attachments.length === 0) return
+        promptInput.text = ""
+        backend.sendPrompt(txt)
+    }
+
+    Connections {
+        target: backend
+        function onScrollToBottom() {
+            Qt.callLater(function() {
+                if (messagesView.count > 0) {
+                    messagesView.positionViewAtEnd()
+                }
+            })
+        }
+        function onErrorToast(title, body) {
+            toastTitle.text = title
+            toastBody.text = body
+            toastRect.visible = true
+            toastTimer.restart()
+        }
+    }
+
+    FolderDialog {
+        id: folderDialog
+        title: "Choisir un dossier projet"
+        onAccepted: backend.setProjectDirectory(selectedFolder.toString())
+    }
+
+    FileDialog {
+        id: fileDialog
+        title: "Joindre un ou plusieurs fichiers"
+        fileMode: FileDialog.OpenFiles
+        onAccepted: {
+            for (var i = 0; i < selectedFiles.length; i++) {
+                backend.addAttachment(selectedFiles[i].toString())
+            }
+        }
+    }
+
+    SettingsDialog {
+        id: settingsDialog
+    }
+
+    Dialog {
+        id: installDialog
+        title: "Installer l'intégration KDE ?"
+        width: 460
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        closePolicy: Dialog.CloseOnEscape
+
+        background: Rectangle {
+            radius: 12
+            color: backend.theme.card
+            border.color: backend.theme.accent
+            border.width: 1
+        }
+
+        header: Rectangle {
+            implicitHeight: 46
+            color: "transparent"
+            Text {
+                anchors.left: parent.left
+                anchors.leftMargin: 18
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Installer l'intégration KDE Plasma ?"
+                color: backend.theme.text
+                font.pixelSize: 15
+                font.weight: Font.Bold
+            }
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 10
+            Text {
+                Layout.fillWidth: true
+                color: backend.theme.text
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+                text: "Gemdesk n'est pas encore complètement intégré à votre bureau KDE. Voulez-vous installer maintenant les composants utilisateur (sans modifier le système) ?"
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                radius: 8
+                color: backend.theme.surfaceAlt
+                implicitHeight: missingLbl.implicitHeight + 14
+                Text {
+                    id: missingLbl
+                    anchors.fill: parent
+                    anchors.margins: 7
+                    color: backend.theme.textMuted
+                    font.pixelSize: 11
+                    wrapMode: Text.Wrap
+                    text: "Manquants (" + backend.integrationsMissing.length + ") : " + backend.integrationsMissing.join(", ")
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                color: backend.theme.textMuted
+                font.pixelSize: 11
+                wrapMode: Text.Wrap
+                text: "Raccourcis activés : Meta+Shift+G (HUD) et Meta+Ctrl+G (Nouvelle discussion), plugin KRunner, menus Dolphin et Plasmoid."
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Button {
+                    text: "Ne plus demander"
+                    onClicked: {
+                        backend.dismissInstallPrompt()
+                        installDialog.close()
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: "Plus tard"
+                    onClicked: installDialog.close()
+                }
+                Button {
+                    text: backend.integrationsInstalling ? "Installation…" : "Installer"
+                    enabled: !backend.integrationsInstalling
+                    background: Rectangle {
+                        radius: 6
+                        color: parent.hovered ? backend.theme.accentHover : backend.theme.accent
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#ffffff"
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: {
+                        backend.installIntegrations()
+                        installDialog.close()
+                    }
+                }
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        if (backend.shouldPromptInstall) {
+            installPromptTimer.start()
+        }
+    }
+
+    Timer {
+        id: installPromptTimer
+        interval: 600
+        repeat: false
+        onTriggered: {
+            if (backend.shouldPromptInstall && win.visible) {
+                installDialog.open()
+            }
+        }
+    }
+
+    onVisibleChanged: {
+        if (visible && backend.shouldPromptInstall && !installDialog.opened) {
+            installPromptTimer.start()
+        }
+    }
+
+    UsagePopover {
+        id: usagePopover
+        x: 16
+        y: Math.max(16, win.height - height - 64)
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        // ── Sidebar ──────────────────────────────────────────────────────
+        Rectangle {
+            Layout.fillHeight: true
+            Layout.preferredWidth: 276
+            color: backend.theme.sidebar
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 10
+                spacing: 10
+
+                // Brand header
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Rectangle {
+                        width: 28
+                        height: 28
+                        radius: 8
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: "#4285f4" }
+                            GradientStop { position: 1.0; color: "#8e44ad" }
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            text: "✦"
+                            color: "#ffffff"
+                            font.pixelSize: 15
+                            font.weight: Font.Bold
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Text {
+                            text: "Gemdesk"
+                            color: backend.theme.text
+                            font.pixelSize: 15
+                            font.weight: Font.Bold
+                        }
+                        Text {
+                            text: backend.tierName || "agy-cli ACP"
+                            color: backend.theme.textMuted
+                            font.pixelSize: 10
+                        }
+                    }
+
+                    ToolButton {
+                        implicitWidth: 28
+                        implicitHeight: 28
+                        text: "⌘"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Ouvrir le HUD rapide"
+                        onClicked: backend.requestShowHud()
+                        contentItem: Text {
+                            text: parent.text
+                            color: backend.theme.textMuted
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+                }
+
+                // New conversation button
+                Button {
+                    Layout.fillWidth: true
+                    height: 36
+                    text: "+ Nouvelle conversation"
+                    onClicked: backend.newConversation()
+                    background: Rectangle {
+                        radius: 8
+                        color: parent.hovered ? backend.theme.accentHover : backend.theme.accent
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#ffffff"
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+
+                // Search input
+                TextField {
+                    id: searchInput
+                    Layout.fillWidth: true
+                    placeholderText: "Rechercher…"
+                    placeholderTextColor: backend.theme.textMuted
+                    color: backend.theme.text
+                    font.pixelSize: 12
+                    onTextChanged: backend.filterConversations(text)
+                    background: Rectangle {
+                        radius: 8
+                        color: backend.theme.surface
+                        border.color: searchInput.activeFocus ? backend.theme.accent : backend.theme.border
+                        border.width: 1
+                    }
+                }
+
+                // Conversation list
+                ListView {
+                    id: convList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    spacing: 3
+                    model: backend.conversationsModel
+
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                    delegate: Rectangle {
+                        id: convItem
+                        required property string sessionId
+                        required property string title
+                        required property string cwd
+                        required property bool isActive
+
+                        width: convList.width
+                        height: 46
+                        radius: 8
+                        color: convItem.isActive ? backend.theme.accentSoft : (itemMouse.containsMouse ? backend.theme.cardHover : "transparent")
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 6
+                            spacing: 6
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: convItem.title
+                                    color: backend.theme.text
+                                    font.pixelSize: 12
+                                    font.weight: convItem.isActive ? Font.DemiBold : Font.Normal
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: convItem.cwd ? convItem.cwd.split("/").pop() : ""
+                                    color: backend.theme.textMuted
+                                    font.pixelSize: 10
+                                    elide: Text.ElideLeft
+                                }
+                            }
+
+                            ToolButton {
+                                visible: itemMouse.containsMouse || convItem.isActive
+                                implicitWidth: 22
+                                implicitHeight: 22
+                                text: "×"
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Supprimer"
+                                onClicked: backend.deleteConversation(convItem.sessionId)
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: backend.theme.textMuted
+                                    font.pixelSize: 14
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                background: Rectangle {
+                                    radius: 4
+                                    color: parent.hovered ? backend.theme.danger : "transparent"
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            id: itemMouse
+                            anchors.fill: parent
+                            anchors.rightMargin: 28
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.openConversation(convItem.sessionId)
+                        }
+                    }
+                }
+
+                // Bottom sidebar bar: Quota + Folder + Settings
+                Rectangle {
+                    Layout.fillWidth: true
+                    radius: 8
+                    color: backend.theme.surface
+                    border.color: backend.theme.border
+                    border.width: 1
+                    implicitHeight: quotaCol.implicitHeight + 14
+
+                    ColumnLayout {
+                        id: quotaCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 7
+                        spacing: 4
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Quota 5h : " + (backend.quota5hPercent >= 0 ? backend.quota5hPercent + "%" : "—")
+                                color: backend.theme.text
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                            }
+                            Text {
+                                text: "Sem. " + (backend.quotaWeeklyPercent >= 0 ? backend.quotaWeeklyPercent + "%" : "—")
+                                color: backend.theme.textMuted
+                                font.pixelSize: 10
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            height: 5
+                            radius: 3
+                            color: backend.theme.surfaceAlt
+                            Rectangle {
+                                height: parent.height
+                                radius: 3
+                                width: parent.width * Math.max(0, Math.min(1, backend.quota5hPercent / 100.0))
+                                color: backend.quota5hPercent < 15 ? backend.theme.danger
+                                     : backend.quota5hPercent < 35 ? backend.theme.warning
+                                     : backend.theme.accent
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            backend.refreshUsage()
+                            usagePopover.open()
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+
+                    Button {
+                        Layout.fillWidth: true
+                        text: "📁 " + backend.currentCwdShort
+                        ToolTip.visible: hovered
+                        ToolTip.text: backend.currentCwd
+                        onClicked: folderDialog.open()
+                        background: Rectangle {
+                            radius: 6
+                            color: parent.hovered ? backend.theme.cardHover : backend.theme.surface
+                            border.color: backend.theme.border
+                            border.width: 1
+                        }
+                        contentItem: Text {
+                            text: parent.text
+                            color: backend.theme.text
+                            font.pixelSize: 11
+                            elide: Text.ElideMiddle
+                            verticalAlignment: Text.AlignVCenter
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                    }
+
+                    ToolButton {
+                        implicitWidth: 32
+                        implicitHeight: 32
+                        text: "↻"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Actualiser les conversations"
+                        onClicked: backend.refreshConversations()
+                        contentItem: Text {
+                            text: parent.text
+                            color: backend.theme.text
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+
+                    ToolButton {
+                        implicitWidth: 32
+                        implicitHeight: 32
+                        text: "⚙"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Paramètres"
+                        onClicked: settingsDialog.open()
+                        contentItem: Text {
+                            text: parent.text
+                            color: backend.theme.text
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sidebar divider
+        Rectangle {
+            Layout.fillHeight: true
+            width: 1
+            color: backend.theme.border
+        }
+
+        // ── Main Content ─────────────────────────────────────────────────
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 0
+
+                // Top header bar
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 52
+                    color: backend.theme.windowBg
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 14
+                        spacing: 10
+
+                        // Status dot
+                        Rectangle {
+                            width: 9
+                            height: 9
+                            radius: 5
+                            color: backend.pendingPermissionCount > 0 ? backend.theme.warning
+                                 : !backend.connected ? backend.theme.danger
+                                 : backend.busy ? backend.theme.accent
+                                 : backend.theme.success
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Text {
+                                Layout.fillWidth: true
+                                text: backend.currentSessionTitle
+                                color: backend.theme.text
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                text: backend.statusText
+                                color: backend.theme.textMuted
+                                font.pixelSize: 10
+                            }
+                        }
+
+                        // Model selector
+                        ComboBox {
+                            id: modelBox
+                            Layout.preferredWidth: 165
+                            model: backend.modelOptions
+                            textRole: "name"
+                            valueRole: "value"
+                            currentIndex: {
+                                for (var i = 0; i < backend.modelOptions.length; i++) {
+                                    if (backend.modelOptions[i].value === backend.currentModel) return i
+                                }
+                                return -1
+                            }
+                            onActivated: (idx) => {
+                                if (idx >= 0 && idx < backend.modelOptions.length) {
+                                    backend.setModel(backend.modelOptions[idx].value)
+                                }
+                            }
+                        }
+
+                        // Effort selector
+                        ComboBox {
+                            id: effortBox
+                            Layout.preferredWidth: 96
+                            model: backend.effortOptions
+                            textRole: "name"
+                            valueRole: "value"
+                            currentIndex: {
+                                for (var i = 0; i < backend.effortOptions.length; i++) {
+                                    if (backend.effortOptions[i].value === backend.currentEffort) return i
+                                }
+                                return -1
+                            }
+                            onActivated: (idx) => {
+                                if (idx >= 0 && idx < backend.effortOptions.length) {
+                                    backend.setEffort(backend.effortOptions[idx].value)
+                                }
+                            }
+                        }
+
+                        // Mode selector
+                        ComboBox {
+                            id: modeBox
+                            Layout.preferredWidth: 128
+                            model: backend.modeOptions
+                            textRole: "name"
+                            valueRole: "value"
+                            currentIndex: {
+                                for (var i = 0; i < backend.modeOptions.length; i++) {
+                                    if (backend.modeOptions[i].value === backend.currentMode) return i
+                                }
+                                return -1
+                            }
+                            onActivated: (idx) => {
+                                if (idx >= 0 && idx < backend.modeOptions.length) {
+                                    backend.setMode(backend.modeOptions[idx].value)
+                                }
+                            }
+                        }
+
+                        Button {
+                            visible: !backend.connected
+                            text: "Reconnecter"
+                            onClicked: backend.reconnect()
+                        }
+
+                        ToolButton {
+                            implicitWidth: 30
+                            implicitHeight: 30
+                            text: "↙"
+                            ToolTip.visible: hovered
+                            ToolTip.text: "Basculer en fenêtre flottante"
+                            onClicked: backend.demoteMainToHud()
+                            contentItem: Text {
+                                text: parent.text
+                                color: backend.theme.text
+                                font.pixelSize: 14
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: backend.theme.border
+                }
+
+                // Conditional KDE integration banner (only visible when not fully installed)
+                Rectangle {
+                    Layout.fillWidth: true
+                    visible: !backend.integrationsInstalled
+                    color: backend.theme.accentSoft
+                    implicitHeight: integRow.implicitHeight + 12
+
+                    RowLayout {
+                        id: integRow
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 14
+                        spacing: 10
+
+                        Text {
+                            Layout.fillWidth: true
+                            color: backend.theme.text
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                            text: "Intégration KDE incomplète (" + backend.integrationsMissing.length + " élément(s) manquant(s) : raccourcis, KRunner, Dolphin, Plasmoid)"
+                        }
+
+                        Button {
+                            text: backend.integrationsInstalling ? "Installation…" : "Installer l'intégration KDE"
+                            enabled: !backend.integrationsInstalling
+                            ToolTip.visible: hovered
+                            ToolTip.text: "Éléments manquants : " + backend.integrationsMissing.join(", ")
+                            background: Rectangle {
+                                radius: 6
+                                color: parent.hovered ? backend.theme.accentHover : backend.theme.accent
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: "#ffffff"
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            onClicked: backend.installIntegrations()
+                        }
+                    }
+                }
+
+                // Chat area
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    // Empty state welcome
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        visible: messagesView.count === 0
+                        width: Math.min(540, parent.width - 48)
+                        spacing: 16
+
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: "✦ Gemdesk"
+                            color: backend.theme.text
+                            font.pixelSize: 28
+                            font.weight: Font.Bold
+                        }
+
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "Gemini intégré nativement à KDE Plasma 6 via agy-cli (ACP).\nGlissez-déposez des fichiers ici ou choisissez une action rapide."
+                            color: backend.theme.textMuted
+                            font.pixelSize: 13
+                            wrapMode: Text.Wrap
+                        }
+
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 10
+                            rowSpacing: 10
+
+                            Repeater {
+                                model: [
+                                    { label: "📸 Capturer l'écran", action: "shot" },
+                                    { label: "📋 Analyser le presse-papiers", action: "clip" },
+                                    { label: "🎙 Dictée vocale", action: "mic" },
+                                    { label: "📁 Ouvrir un projet", action: "dir" }
+                                ]
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    required property var modelData
+                                    height: 44
+                                    radius: 10
+                                    color: cardMouse.containsMouse ? backend.theme.cardHover : backend.theme.card
+                                    border.color: backend.theme.border
+                                    border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: backend.theme.text
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                    }
+                                    MouseArea {
+                                        id: cardMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (modelData.action === "shot") backend.captureScreenshot("region", "main")
+                                            else if (modelData.action === "clip") backend.attachClipboard("main")
+                                            else if (modelData.action === "mic") backend.toggleVoiceRecording("main")
+                                            else if (modelData.action === "dir") folderDialog.open()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Messages ListView
+                    ListView {
+                        id: messagesView
+                        anchors.fill: parent
+                        anchors.leftMargin: 20
+                        anchors.rightMargin: 20
+                        anchors.topMargin: 12
+                        anchors.bottomMargin: 8
+                        visible: count > 0
+                        clip: true
+                        spacing: 6
+                        model: backend.messagesModel
+
+                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                        delegate: MessageDelegate {}
+                    }
+
+                    // Drag & Drop overlay
+                    DropArea {
+                        id: dropArea
+                        anchors.fill: parent
+                        onDropped: (drop) => {
+                            if (drop.hasUrls) {
+                                for (var i = 0; i < drop.urls.length; i++) {
+                                    backend.addAttachment(drop.urls[i].toString())
+                                }
+                            }
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            visible: dropArea.containsDrag
+                            radius: 12
+                            color: Qt.rgba(0.24, 0.68, 0.91, 0.14)
+                            border.color: backend.theme.accent
+                            border.width: 2
+                            Text {
+                                anchors.centerIn: parent
+                                text: "Déposez vos fichiers pour les joindre à Gemini"
+                                color: backend.theme.accent
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
+                            }
+                        }
+                    }
+                }
+
+                // Permission card
+                PermissionCard {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 20
+                    Layout.rightMargin: 20
+                    Layout.bottomMargin: 8
+                    permission: backend.pendingPermission
+                }
+
+                // Composer
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 16
+                    Layout.rightMargin: 16
+                    Layout.bottomMargin: 14
+                    radius: 12
+                    color: backend.theme.card
+                    border.color: promptInput.activeFocus ? backend.theme.accent : backend.theme.border
+                    border.width: 1
+                    implicitHeight: composerCol.implicitHeight + 16
+
+                    ColumnLayout {
+                        id: composerCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 8
+                        spacing: 8
+
+                        // Attachment chips
+                        Flow {
+                            Layout.fillWidth: true
+                            visible: backend.attachments.length > 0
+                            spacing: 6
+
+                            Repeater {
+                                model: backend.attachments
+                                Rectangle {
+                                    required property int index
+                                    required property var modelData
+                                    radius: 6
+                                    color: backend.theme.surfaceAlt
+                                    border.color: backend.theme.border
+                                    border.width: 1
+                                    implicitWidth: chipRow.implicitWidth + 14
+                                    implicitHeight: 24
+
+                                    RowLayout {
+                                        id: chipRow
+                                        anchors.centerIn: parent
+                                        spacing: 6
+                                        Text {
+                                            text: (modelData.kind === "image" ? "🖼 " : modelData.kind === "audio" ? "🎙 " : "📎 ") + (modelData.name || "fichier")
+                                            color: backend.theme.text
+                                            font.pixelSize: 11
+                                        }
+                                        Text {
+                                            text: "×"
+                                            color: backend.theme.textMuted
+                                            font.pixelSize: 13
+                                            MouseArea {
+                                                anchors.fill: parent
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: backend.removeAttachment(index)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Recording banner
+                        Rectangle {
+                            Layout.fillWidth: true
+                            visible: backend.isRecording && backend.recordingTarget === "main"
+                            radius: 8
+                            color: Qt.rgba(0.85, 0.27, 0.33, 0.16)
+                            border.color: backend.theme.danger
+                            border.width: 1
+                            height: 32
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 6
+                                spacing: 8
+                                Rectangle { width: 8; height: 8; radius: 4; color: backend.theme.danger }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "Enregistrement vocal… " + win.formatDuration(backend.recordingSeconds)
+                                    color: backend.theme.text
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                }
+                                Button { text: "Annuler"; onClicked: backend.cancelVoiceRecording() }
+                                Button { text: "Joindre"; onClicked: backend.toggleVoiceRecording("main") }
+                            }
+                        }
+
+                        // Prompt textarea
+                        ScrollView {
+                            Layout.fillWidth: true
+                            Layout.maximumHeight: 150
+                            Layout.minimumHeight: 44
+
+                            TextArea {
+                                id: promptInput
+                                placeholderText: "Écrivez à Gemini… (Entrée pour envoyer, Maj+Entrée pour une ligne)"
+                                placeholderTextColor: backend.theme.textMuted
+                                color: backend.theme.text
+                                wrapMode: TextEdit.Wrap
+                                font.pixelSize: backend.settingsMap.font_size || 13
+                                selectByMouse: true
+                                background: null
+
+                                Keys.onReturnPressed: (event) => {
+                                    if (event.modifiers & Qt.ShiftModifier) {
+                                        event.accepted = false
+                                    } else {
+                                        event.accepted = true
+                                        win.sendCurrentPrompt()
+                                    }
+                                }
+                            }
+                        }
+
+                        // Bottom action bar
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            ToolButton {
+                                text: "📎"
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Joindre un fichier"
+                                onClicked: fileDialog.open()
+                            }
+                            ToolButton {
+                                text: "📸"
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Capture d'écran (Spectacle)"
+                                onClicked: shotMenu.open()
+                                Menu {
+                                    id: shotMenu
+                                    MenuItem { text: "Région"; onTriggered: backend.captureScreenshot("region", "main") }
+                                    MenuItem { text: "Fenêtre active"; onTriggered: backend.captureScreenshot("active", "main") }
+                                    MenuItem { text: "Plein écran"; onTriggered: backend.captureScreenshot("full", "main") }
+                                }
+                            }
+                            ToolButton {
+                                text: "📋"
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Joindre le presse-papiers Wayland"
+                                onClicked: backend.attachClipboard("main")
+                            }
+                            ToolButton {
+                                text: backend.isRecording && backend.recordingTarget === "main" ? "⏹" : "🎙"
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Dictée vocale (PipeWire)"
+                                onClicked: backend.toggleVoiceRecording("main")
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            Button {
+                                visible: backend.busy
+                                text: "Arrêter"
+                                onClicked: backend.cancelPrompt()
+                                background: Rectangle {
+                                    radius: 8
+                                    color: backend.theme.danger
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: "#ffffff"
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
+
+                            Button {
+                                visible: !backend.busy
+                                text: "Envoyer"
+                                enabled: backend.connected
+                                onClicked: win.sendCurrentPrompt()
+                                background: Rectangle {
+                                    radius: 8
+                                    color: !parent.enabled ? backend.theme.surfaceAlt
+                                         : (parent.hovered ? backend.theme.accentHover : backend.theme.accent)
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: "#ffffff"
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Toast notification banner
+            Rectangle {
+                id: toastRect
+                visible: false
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: 16
+                width: Math.min(340, parent.width - 32)
+                radius: 8
+                color: backend.theme.card
+                border.color: backend.theme.accent
+                border.width: 1
+                implicitHeight: toastCol.implicitHeight + 16
+
+                ColumnLayout {
+                    id: toastCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 8
+                    spacing: 2
+                    Text {
+                        id: toastTitle
+                        Layout.fillWidth: true
+                        color: backend.theme.text
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                    }
+                    Text {
+                        id: toastBody
+                        Layout.fillWidth: true
+                        color: backend.theme.textMuted
+                        font.pixelSize: 11
+                        wrapMode: Text.Wrap
+                    }
+                }
+
+                Timer {
+                    id: toastTimer
+                    interval: 4500
+                    onTriggered: toastRect.visible = false
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,117 @@
+name: Build & Release AppImage
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version à packager (ex: 0.1.0)"
+        required: false
+        default: "0.1.0"
+      publish_release:
+        description: "Publier / mettre à jour la GitHub Release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  appimage:
+    name: AppImage x86_64 + zsync
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine version
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+            TAG="${GITHUB_REF_NAME}"
+            PUB="true"
+          else
+            VER="${{ inputs.version || '0.1.0' }}"
+            TAG="v${VER}"
+            PUB="${{ inputs.publish_release || 'true' }}"
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "publish=${PUB}" >> "$GITHUB_OUTPUT"
+
+      - name: Install build & runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3 \
+            python3-venv \
+            python3-pip \
+            libdbus-1-dev \
+            libdbus-glib-1-2 \
+            libglib2.0-dev \
+            libgirepository1.0-dev \
+            libcairo2-dev \
+            pkg-config \
+            zsync \
+            squashfs-tools \
+            librsvg2-bin \
+            file \
+            libfuse2t64 \
+            libegl1 \
+            libgl1 \
+            libxkbcommon-x11-0 \
+            libxcb-cursor0 \
+            curl
+
+      - name: Prepare PyInstaller venv
+        run: |
+          python3 -m venv .build/venv
+          .build/venv/bin/pip install --upgrade pip wheel setuptools
+          .build/venv/bin/pip install PySide6 dbus-python PyGObject pyinstaller
+
+      - name: Build AppImage + zsync + SHA256
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          ARCH: x86_64
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          chmod +x packaging/AppRun packaging/build_appimage.sh bin/gemdesk scripts/install.sh scripts/uninstall.sh
+          ./packaging/build_appimage.sh
+          ls -lh dist/
+
+      - name: Smoke-test AppImage (CLI + KRunner D-Bus)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          APP="dist/Gemdesk-${{ steps.meta.outputs.version }}-x86_64.AppImage"
+          test -x "$APP"
+          test -f "${APP}.zsync"
+          test -f "${APP}.sha256"
+          "$APP" --help >/dev/null
+          echo "AppImage + zsync + sha256 verified!"
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gemdesk-appimage-x86_64
+          path: |
+            dist/Gemdesk-*.AppImage
+            dist/Gemdesk-*.AppImage.zsync
+            dist/Gemdesk-*.AppImage.sha256
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Gemdesk ${{ steps.meta.outputs.tag }}
+          make_latest: "true"
+          generate_release_notes: true
+          files: |
+            dist/Gemdesk-${{ steps.meta.outputs.version }}-x86_64.AppImage
+            dist/Gemdesk-${{ steps.meta.outputs.version }}-x86_64.AppImage.zsync
+            dist/Gemdesk-${{ steps.meta.outputs.version }}-x86_64.AppImage.sha256

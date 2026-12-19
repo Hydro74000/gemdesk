@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+HERE="$(dirname "$(readlink -f "$0")")"
+
+# Keep user's ~/.local/bin so agy-cli is discovered cleanly from GUI/KRunner/systemd
+export PATH="$HOME/.local/bin:$PATH"
+# Preserve system Wayland/X11 & KDE theme hints
+export QT_AUTO_SCREEN_SCALE_FACTOR="${QT_AUTO_SCREEN_SCALE_FACTOR:-1}"
+
+exec "$HERE/usr/bin/gemdesk" "$@"

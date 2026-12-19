@@ -1,0 +1,287 @@
+"""Lightweight wrappers around agy CLI subcommands (usage, models, conversations, server)."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from dataclasses import dataclass, field
+from typing import Any
+
+
+@dataclass
+class QuotaBucket:
+    id: str
+    name: str
+    window: str
+    remaining_fraction: float
+    reset_time: str = ""
+    description: str = ""
+
+    @property
+    def remaining_percent(self) -> int:
+        return max(0, min(100, round(self.remaining_fraction * 100)))
+
+
+@dataclass
+class QuotaGroup:
+    name: str
+    description: str = ""
+    buckets: list[QuotaBucket] = field(default_factory=list)
+
+
+@dataclass
+class UsageReport:
+    groups: list[QuotaGroup] = field(default_factory=list)
+    raw_text: str = ""
+    error: str = ""
+
+    def primary_5h_percent(self) -> int:
+        for group in self.groups:
+            if "gemini" in group.name.lower():
+                for b in group.buckets:
+                    if b.window == "5h":
+                        return b.remaining_percent
+        for group in self.groups:
+            for b in group.buckets:
+                if b.window == "5h":
+                    return b.remaining_percent
+        return -1
+
+    def primary_weekly_percent(self) -> int:
+        for group in self.groups:
+            if "gemini" in group.name.lower():
+                for b in group.buckets:
+                    if b.window == "weekly":
+                        return b.remaining_percent
+        for group in self.groups:
+            for b in group.buckets:
+                if b.window == "weekly":
+                    return b.remaining_percent
+        return -1
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "groups": [
+                {
+                    "name": g.name,
+                    "description": g.description,
+                    "buckets": [
+                        {
+                            "id": b.id,
+                            "name": b.name,
+                            "window": b.window,
+                            "remaining_fraction": b.remaining_fraction,
+                            "remaining_percent": b.remaining_percent,
+                            "reset_time": b.reset_time,
+                            "description": b.description,
+                        }
+                        for b in g.buckets
+                    ],
+                }
+                for g in self.groups
+            ],
+            "primary_5h": self.primary_5h_percent(),
+            "primary_weekly": self.primary_weekly_percent(),
+            "raw_text": self.raw_text,
+            "error": self.error,
+        }
+
+
+def parse_usage_json(stdout: str) -> UsageReport:
+    """Parse stdout from `agy usage --json`."""
+    text = stdout.strip()
+    if not text:
+        return UsageReport(error="Empty usage output")
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        return UsageReport(error=f"Invalid JSON: {exc}", raw_text=text)
+
+    if data.get("status") not in (None, "SUCCESS"):
+        return UsageReport(error=str(data.get("error") or data.get("status")), raw_text=str(data.get("response", "")))
+
+    groups: list[QuotaGroup] = []
+    cmd_groups = ((data.get("command") or {}).get("data") or {}).get("groups") or []
+    for grp in cmd_groups:
+        buckets: list[QuotaBucket] = []
+        for b in grp.get("buckets") or []:
+            try:
+                frac = float(b.get("remaining_fraction", 0.0))
+            except (TypeError, ValueError):
+                frac = 0.0
+            buckets.append(
+                QuotaBucket(
+                    id=str(b.get("id", "")),
+                    name=str(b.get("name", "")),
+                    window=str(b.get("window", "")),
+                    remaining_fraction=max(0.0, min(1.0, frac)),
+                    reset_time=str(b.get("reset_time", "")),
+                    description=str(b.get("description", "")),
+                )
+            )
+        groups.append(
+            QuotaGroup(
+                name=str(grp.get("name", "")),
+                description=str(grp.get("description", "")),
+                buckets=buckets,
+            )
+        )
+    return UsageReport(groups=groups, raw_text=str(data.get("response", "")))
+
+
+def parse_models_output(stdout: str) -> list[dict[str, str]]:
+    """Parse stdout from `agy models` into [{'id': ..., 'name': ...}]."""
+    models: list[dict[str, str]] = []
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line or line.lower().startswith("fetching"):
+            continue
+        if "\t" in line:
+            mid, label = line.split("\t", 1)
+            models.append({"id": mid.strip(), "name": label.strip()})
+    return models
+
+
+_CONV_LINE_RE = re.compile(
+    r"^([0-9a-fA-F-]{8,})\s+(\S+\s+\S+)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\s+(\S+)\s+(.*)$"
+)
+
+
+def parse_conversations_output(stdout: str) -> list[dict[str, str]]:
+    """Parse stdout from `agy conversations list --sort age`."""
+    items: list[dict[str, str]] = []
+    for line in stdout.splitlines():
+        m = _CONV_LINE_RE.match(line.strip())
+        if not m:
+            continue
+        cid, size, modified, status, title = m.groups()
+        items.append(
+            {
+                "id": cid,
+                "size": size.strip(),
+                "modified": modified.strip(),
+                "status": status.strip(),
+                "title": title.strip() or cid[:8],
+            }
+        )
+    return items
+
+
+def fetch_usage(agy_binary: str = "agy", timeout: float = 20.0) -> UsageReport:
+    try:
+        proc = subprocess.run(
+            [agy_binary, "usage", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return UsageReport(error=str(exc))
+    if proc.returncode != 0:
+        return UsageReport(error=(proc.stderr or proc.stdout).strip() or f"exit {proc.returncode}")
+    return parse_usage_json(proc.stdout)
+
+
+def fetch_models(agy_binary: str = "agy", timeout: float = 20.0) -> list[dict[str, str]]:
+    try:
+        proc = subprocess.run(
+            [agy_binary, "models"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if proc.returncode != 0:
+        return []
+    return parse_models_output(proc.stdout)
+
+
+def delete_conversation(conversation_id: str, agy_binary: str = "agy", timeout: float = 20.0) -> tuple[bool, str]:
+    try:
+        proc = subprocess.run(
+            [agy_binary, "conversations", "clean", "--yes", conversation_id],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, str(exc)
+    if proc.returncode != 0:
+        return False, (proc.stderr or proc.stdout).strip() or f"exit {proc.returncode}"
+    return True, proc.stdout.strip()
+
+
+def fetch_version(agy_binary: str = "agy", timeout: float = 10.0) -> str:
+    try:
+        proc = subprocess.run(
+            [agy_binary, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        return proc.stdout.strip() if proc.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def run_agy_update(
+    agy_binary: str = "agy",
+    timeout: float = 180.0,
+    on_line: Any = None,
+) -> tuple[bool, str]:
+    """Run `agy update` and stream combined stdout/stderr lines.
+
+    Returns (success, full_output).
+    """
+    lines: list[str] = []
+    try:
+        proc = subprocess.Popen(
+            [agy_binary, "update"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+        )
+    except OSError as exc:
+        return False, str(exc)
+
+    import threading
+
+    timed_out = [False]
+
+    def _kill_on_timeout() -> None:
+        if proc.poll() is None:
+            timed_out[0] = True
+            proc.kill()
+
+    timer = threading.Timer(timeout, _kill_on_timeout)
+    timer.daemon = True
+    timer.start()
+    try:
+        if proc.stdout is not None:
+            for raw in proc.stdout:
+                line = raw.rstrip("\r\n")
+                lines.append(line)
+                if on_line is not None:
+                    on_line(line)
+        code = proc.wait()
+    finally:
+        timer.cancel()
+        if proc.stdout is not None:
+            try:
+                proc.stdout.close()
+            except OSError:
+                pass
+
+    output = "\n".join(lines).strip()
+    if timed_out[0]:
+        return False, (output + "\nDélai dépassé.").strip()
+    return code == 0, output or ("Mise à jour terminée." if code == 0 else f"Échec (code {code})")

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Gemdesk HUD (Barre rapide)
+Comment=Afficher ou masquer la barre rapide Gemini (Gemdesk)
+Exec=gemdesk --toggle-hud
+Icon=org.gemdesk
+Terminal=false
+Type=Application
+NoDisplay=true
+X-KDE-Shortcuts=Meta+Shift+G

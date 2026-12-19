@@ -1,0 +1,145 @@
+"""KDE System Tray icon (`QSystemTrayIcon`) with live status and quick actions."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Callable
+
+from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import QMenu, QSystemTrayIcon
+
+from .config import project_root
+from .controller import GemdeskController
+
+
+def _make_tray_icon(base_icon_path: Path, dot_color: str | None = None) -> QIcon:
+    base = QIcon(str(base_icon_path)) if base_icon_path.exists() else QIcon.fromTheme("sparkles")
+    if not dot_color:
+        return base
+    pm = base.pixmap(64, 64)
+    if pm.isNull():
+        pm = QPixmap(64, 64)
+        pm.fill(QColor(0, 0, 0, 0))
+    painter = QPainter(pm)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setBrush(QColor(dot_color))
+    painter.setPen(QColor("#1b1e24"))
+    painter.drawEllipse(42, 42, 20, 20)
+    painter.end()
+    return QIcon(pm)
+
+
+class GemdeskTray:
+    def __init__(
+        self,
+        controller: GemdeskController,
+        on_show: Callable[[], None],
+        on_toggle_hud: Callable[[], None],
+        on_quit: Callable[[], None],
+    ) -> None:
+        self._controller = controller
+        self._on_show = on_show
+        self._on_toggle_hud = on_toggle_hud
+        self._on_quit = on_quit
+        self._icon_path = project_root() / "integrations" / "icons" / "org.gemdesk.svg"
+
+        self._tray = QSystemTrayIcon()
+        self._tray.setIcon(_make_tray_icon(self._icon_path))
+        self._tray.setToolTip("Gemdesk — Gemini")
+
+        menu = QMenu()
+        self._status_action = QAction("Initialisation…", menu)
+        self._status_action.setEnabled(False)
+        menu.addAction(self._status_action)
+
+        self._quota_action = QAction("Quota : —", menu)
+        self._quota_action.setEnabled(False)
+        menu.addAction(self._quota_action)
+        menu.addSeparator()
+
+        act_show = QAction("Ouvrir Gemdesk", menu)
+        act_show.triggered.connect(self._on_show)
+        menu.addAction(act_show)
+
+        act_hud = QAction("Barre rapide (HUD)", menu)
+        act_hud.triggered.connect(self._on_toggle_hud)
+        menu.addAction(act_hud)
+
+        act_hud_new = QAction("Nouvelle discussion rapide (HUD)", menu)
+        act_hud_new.triggered.connect(self._controller.openHudNewConversation)
+        menu.addAction(act_hud_new)
+
+        act_new = QAction("Nouvelle conversation", menu)
+        act_new.triggered.connect(lambda: (self._on_show(), self._controller.newConversation()))
+        menu.addAction(act_new)
+
+        menu.addSeparator()
+
+        act_shot = QAction("Capture d'écran → Gemdesk", menu)
+        act_shot.triggered.connect(lambda: self._controller.captureScreenshot("region", "main"))
+        menu.addAction(act_shot)
+
+        act_clip = QAction("Presse-papiers → Gemdesk", menu)
+        act_clip.triggered.connect(lambda: (self._on_show(), self._controller.attachClipboard("main")))
+        menu.addAction(act_clip)
+
+        act_usage = QAction("Actualiser le quota", menu)
+        act_usage.triggered.connect(self._controller.refreshUsage)
+        menu.addAction(act_usage)
+
+        act_update = QAction("Mettre à jour agy-cli", menu)
+        act_update.triggered.connect(self._controller.updateAgy)
+        menu.addAction(act_update)
+
+        menu.addSeparator()
+
+        act_quit = QAction("Quitter", menu)
+        act_quit.triggered.connect(self._on_quit)
+        menu.addAction(act_quit)
+
+        self._tray.setContextMenu(menu)
+        self._tray.activated.connect(self._on_activated)
+
+        controller.statusTextChanged.connect(self._sync_status)
+        controller.busyChanged.connect(self._sync_status)
+        controller.connectedChanged.connect(self._sync_status)
+        controller.pendingPermissionChanged.connect(self._sync_status)
+        controller.usageChanged.connect(self._sync_quota)
+        self._sync_status()
+        self._sync_quota()
+
+    def show(self) -> None:
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self._tray.show()
+
+    def hide(self) -> None:
+        self._tray.hide()
+
+    def _on_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            self._on_toggle_hud()
+        elif reason == QSystemTrayIcon.ActivationReason.MiddleClick:
+            self._on_show()
+
+    def _sync_status(self) -> None:
+        c = self._controller
+        self._status_action.setText(c.statusText)
+        if c.pendingPermissionCount > 0:
+            dot = "#f67400"
+        elif not c.connected:
+            dot = "#da4453"
+        elif c.busy:
+            dot = "#3daee9"
+        else:
+            dot = "#27ae60"
+        self._tray.setIcon(_make_tray_icon(self._icon_path, dot))
+        self._tray.setToolTip(f"Gemdesk — {c.statusText}")
+
+    def _sync_quota(self) -> None:
+        p5 = self._controller.quota5hPercent
+        pw = self._controller.quotaWeeklyPercent
+        if p5 >= 0:
+            self._quota_action.setText(f"Quota Gemini : {p5}% (5h) · {pw}% (sem.)")
+            self._tray.setToolTip(f"Gemdesk — {self._controller.statusText}\nQuota 5h : {p5}% | Semaine : {pw}%")
+        else:
+            self._quota_action.setText("Quota : —")

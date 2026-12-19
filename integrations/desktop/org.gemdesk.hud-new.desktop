@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Gemdesk HUD (Nouvelle discussion)
+Comment=Ouvrir la barre rapide Gemini sur une nouvelle conversation
+Exec=gemdesk --hud-new
+Icon=org.gemdesk
+Terminal=false
+Type=Application
+NoDisplay=true
+X-KDE-Shortcuts=Meta+Ctrl+G

@@ -1,0 +1,230 @@
+"""Cross-mode (repo & AppImage) user-local KDE Plasma 6 integration installer and checker."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import stat
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from .config import project_root, xdg_config_home, xdg_data_home
+
+
+def _bin_dir() -> Path:
+    return Path.home() / ".local" / "bin"
+
+
+def resolve_launcher_target(source_root: Path | None = None) -> tuple[str, Path]:
+    """Return ('appimage' | 'repo', path) for ~/.local/bin/gemdesk."""
+    appimage = os.environ.get("APPIMAGE", "").strip()
+    if appimage:
+        p = Path(appimage).expanduser()
+        if p.exists():
+            return "appimage", p.resolve()
+    root = source_root or project_root()
+    return "repo", (root / "bin" / "gemdesk").resolve()
+
+
+def expected_files() -> list[tuple[str, Path]]:
+    """List (human label, installed path) of all KDE integration artifacts."""
+    data = xdg_data_home()
+    cfg = xdg_config_home()
+    return [
+        ("Lanceur gemdesk", _bin_dir() / "gemdesk"),
+        ("Icône org.gemdesk", data / "icons" / "hicolor" / "scalable" / "apps" / "org.gemdesk.svg"),
+        ("Application menu KDE", data / "applications" / "org.gemdesk.desktop"),
+        ("Raccourci HUD", data / "applications" / "org.gemdesk.hud.desktop"),
+        ("Raccourci HUD (Nouvelle)", data / "applications" / "org.gemdesk.hud-new.desktop"),
+        ("Plugin KRunner", data / "krunner" / "dbusplugins" / "plasma-runner-gemdesk.desktop"),
+        ("Menu Dolphin (Fichiers)", data / "kio" / "servicemenus" / "gemdesk-servicemenu.desktop"),
+        ("Menu Dolphin (Dossiers)", data / "kio" / "servicemenus" / "gemdesk-project-servicemenu.desktop"),
+        ("Service systemd --user", cfg / "systemd" / "user" / "gemdesk.service"),
+        ("Plasmoid Gemdesk Quota", data / "plasma" / "plasmoids" / "org.gemdesk.quota" / "metadata.json"),
+    ]
+
+
+def check_integrations_status(
+    *,
+    data_home: Path | None = None,
+    config_home: Path | None = None,
+    bin_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Check whether all user-local KDE integrations are properly installed."""
+    data = data_home or xdg_data_home()
+    cfg = config_home or xdg_config_home()
+    bdir = bin_dir or _bin_dir()
+
+    checks = [
+        ("Lanceur gemdesk", bdir / "gemdesk", True),
+        ("Icône org.gemdesk", data / "icons" / "hicolor" / "scalable" / "apps" / "org.gemdesk.svg", False),
+        ("Application menu KDE", data / "applications" / "org.gemdesk.desktop", False),
+        ("Raccourci HUD", data / "applications" / "org.gemdesk.hud.desktop", False),
+        ("Raccourci HUD (Nouvelle)", data / "applications" / "org.gemdesk.hud-new.desktop", False),
+        ("Plugin KRunner", data / "krunner" / "dbusplugins" / "plasma-runner-gemdesk.desktop", False),
+        ("Menu Dolphin (Fichiers)", data / "kio" / "servicemenus" / "gemdesk-servicemenu.desktop", False),
+        ("Menu Dolphin (Dossiers)", data / "kio" / "servicemenus" / "gemdesk-project-servicemenu.desktop", False),
+        ("Service systemd --user", cfg / "systemd" / "user" / "gemdesk.service", False),
+        ("Plasmoid Gemdesk Quota", data / "plasma" / "plasmoids" / "org.gemdesk.quota" / "metadata.json", False),
+    ]
+
+    missing: list[str] = []
+    stale_launcher = False
+    for label, path, must_exec in checks:
+        if path.is_symlink() and not path.exists():
+            missing.append(label)
+            if must_exec:
+                stale_launcher = True
+            continue
+        if not path.exists():
+            missing.append(label)
+            continue
+        if must_exec and not os.access(path, os.X_OK):
+            missing.append(label)
+        # Also detect a launcher pointing into a temporary AppImage mount dir
+        if must_exec and path.is_symlink():
+            target = str(os.readlink(path))
+            if "/tmp/.mount_" in target:
+                missing.append(label)
+                stale_launcher = True
+
+    mode, target_path = resolve_launcher_target()
+    return {
+        "installed": len(missing) == 0,
+        "missing": missing,
+        "staleLauncher": stale_launcher,
+        "mode": mode,
+        "target": str(target_path),
+    }
+
+
+def _make_executable(path: Path) -> None:
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def install_integrations(
+    source_root: Path | None = None,
+    *,
+    data_home: Path | None = None,
+    config_home: Path | None = None,
+    bin_dir: Path | None = None,
+    run_system_tools: bool = True,
+) -> tuple[bool, str]:
+    """Install all KDE Plasma 6 user-local integrations (safe for repo AND AppImage)."""
+    root = source_root or project_root()
+    data = data_home or xdg_data_home()
+    cfg = config_home or xdg_config_home()
+    bdir = bin_dir or _bin_dir()
+
+    integ = root / "integrations"
+    if not integ.exists():
+        return False, f"Dossier d'intégrations introuvable : {integ}"
+
+    log: list[str] = []
+    try:
+        # Create target dirs
+        dirs = [
+            bdir,
+            data / "applications",
+            data / "icons" / "hicolor" / "scalable" / "apps",
+            data / "krunner" / "dbusplugins",
+            data / "kio" / "servicemenus",
+            cfg / "systemd" / "user",
+        ]
+        for d in dirs:
+            d.mkdir(parents=True, exist_ok=True)
+
+        # 1. Launcher symlink / binary
+        mode, target = resolve_launcher_target(root)
+        launcher = bdir / "gemdesk"
+        if not target.exists():
+            return False, f"Cible du lanceur introuvable : {target}"
+        if launcher.exists() or launcher.is_symlink():
+            launcher.unlink()
+        if mode == "repo":
+            _make_executable(target)
+        launcher.symlink_to(target)
+        log.append(f"Lanceur lié ({mode}) : {launcher} -> {target}")
+
+        # 2. Icon
+        shutil.copy2(
+            integ / "icons" / "org.gemdesk.svg",
+            data / "icons" / "hicolor" / "scalable" / "apps" / "org.gemdesk.svg",
+        )
+
+        # 3. Desktop entries (main + HUD + HUD new)
+        for name in ("org.gemdesk.desktop", "org.gemdesk.hud.desktop", "org.gemdesk.hud-new.desktop"):
+            shutil.copy2(integ / "desktop" / name, data / "applications" / name)
+
+        # 4. KRunner DBus plugin
+        shutil.copy2(
+            integ / "krunner" / "plasma-runner-gemdesk.desktop",
+            data / "krunner" / "dbusplugins" / "plasma-runner-gemdesk.desktop",
+        )
+
+        # 5. Dolphin context menus
+        for name in ("gemdesk-servicemenu.desktop", "gemdesk-project-servicemenu.desktop"):
+            dst = data / "kio" / "servicemenus" / name
+            shutil.copy2(integ / "dolphin" / name, dst)
+            _make_executable(dst)
+
+        # 6. systemd --user service
+        shutil.copy2(integ / "systemd" / "gemdesk.service", cfg / "systemd" / "user" / "gemdesk.service")
+
+        # 7. Plasmoid (use kpackagetool6 if available, else copy directly)
+        plasmoid_src = integ / "plasmoid" / "org.gemdesk.quota"
+        plasmoid_installed = False
+        if run_system_tools and shutil.which("kpackagetool6"):
+            check = subprocess.run(
+                ["kpackagetool6", "-t", "Plasma/Applet", "--show", "org.gemdesk.quota"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            flag = "-u" if check.returncode == 0 else "-i"
+            res = subprocess.run(
+                ["kpackagetool6", "-t", "Plasma/Applet", flag, str(plasmoid_src)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if res.returncode == 0:
+                plasmoid_installed = True
+                log.append("Plasmoid installé via kpackagetool6.")
+        if not plasmoid_installed:
+            dst_plasmoid = data / "plasma" / "plasmoids" / "org.gemdesk.quota"
+            if dst_plasmoid.exists():
+                shutil.rmtree(dst_plasmoid)
+            dst_plasmoid.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(plasmoid_src, dst_plasmoid)
+            log.append("Plasmoid copié dans le dossier utilisateur.")
+
+        # 8. Refresh KDE caches & systemd
+        if run_system_tools:
+            if shutil.which("systemctl"):
+                subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True, check=False)
+            if shutil.which("update-desktop-database"):
+                subprocess.run(["update-desktop-database", str(data / "applications")], capture_output=True, check=False)
+            if shutil.which("gtk-update-icon-cache"):
+                subprocess.run(
+                    ["gtk-update-icon-cache", "-f", "-t", str(data / "icons" / "hicolor")],
+                    capture_output=True,
+                    check=False,
+                )
+            if shutil.which("kbuildsycoca6"):
+                subprocess.run(["kbuildsycoca6", "--noincremental"], capture_output=True, check=False)
+            if shutil.which("qdbus-qt6"):
+                subprocess.run(
+                    ["qdbus-qt6", "org.kde.KRunner", "/App", "org.kde.krunner.App.reloadConfiguration"],
+                    capture_output=True,
+                    check=False,
+                )
+
+        status = check_integrations_status(data_home=data, config_home=cfg, bin_dir=bdir)
+        if status["installed"]:
+            log.append("Intégration KDE complète !")
+            return True, "\n".join(log)
+        return False, "Éléments encore manquants : " + ", ".join(status["missing"])
+    except OSError as exc:
+        return False, str(exc)

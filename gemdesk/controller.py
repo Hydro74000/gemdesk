@@ -1,0 +1,1312 @@
+"""Central Qt controller bridging ACP client, agy CLI, KDE desktop helpers, and QML."""
+
+from __future__ import annotations
+
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
+
+from .acp_client import AcpClient, AcpError
+from .agy_cli import UsageReport, delete_conversation, fetch_models, fetch_usage, fetch_version, run_agy_update
+from .config import Settings, add_recent_project, load_kde_palette, load_settings, save_settings
+from .desktop_helpers import (
+    VoiceRecorder,
+    capture_screenshot,
+    copy_to_clipboard,
+    encode_file_to_acp_block,
+    notify,
+    read_clipboard,
+)
+from .installer import check_integrations_status, install_integrations
+from .markdown_fmt import markdown_to_qt_html
+from .models import ConversationsModel, MessagesModel
+
+
+class GemdeskController(QObject):
+    """Backend exposed to QML as `backend`."""
+
+    # Internal thread-marshaling signals
+    _acpUpdateReceived = Signal(str, object)
+    _acpPermissionReceived = Signal(object, object)
+    _acpExited = Signal(object)
+    _acpErrorLog = Signal(str)
+    _readySignal = Signal(bool, str)
+    _sessionCreatedSignal = Signal(object, str)
+    _sessionLoadedSignal = Signal(object, str)
+    _sessionsListedSignal = Signal(object)
+    _usageUpdatedSignal = Signal(object)
+    _modelsUpdatedSignal = Signal(object)
+    _promptDoneSignal = Signal(str, object, str)
+    _screenshotDoneSignal = Signal(str, str, bool)
+    _toastSignal = Signal(str, str)
+    _agyUpdateLineSignal = Signal(str)
+    _agyUpdateDoneSignal = Signal(bool, str)
+    _integrationsDoneSignal = Signal(bool, str)
+
+    # Public QML property signals
+    busyChanged = Signal()
+    connectedChanged = Signal()
+    statusTextChanged = Signal()
+    currentSessionChanged = Signal()
+    currentCwdChanged = Signal()
+    configChanged = Signal()
+    usageChanged = Signal()
+    pendingPermissionChanged = Signal()
+    attachmentsChanged = Signal()
+    recordingChanged = Signal()
+    hudStateChanged = Signal()
+    settingsChanged = Signal()
+    themeChanged = Signal()
+    requestShowMain = Signal()
+    requestHideMain = Signal()
+    requestShowHud = Signal()
+    requestHideHud = Signal()
+    requestToggleHud = Signal()
+    requestShowHudNew = Signal()
+    requestToggleHudNew = Signal()
+    scrollToBottom = Signal()
+    agyVersionChanged = Signal()
+    agyUpdateChanged = Signal()
+    integrationsChanged = Signal()
+    tierNameChanged = Signal()
+    errorToast = Signal(str, str)
+
+    def __init__(self, settings: Settings | None = None, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._settings = settings or load_settings()
+        self._palette = load_kde_palette()
+        self._agy_version = ""
+        self._agy_updating = False
+        self._agy_update_status = ""
+        self._agy_update_log = ""
+        self._integrations_status = check_integrations_status()
+        self._integrations_installing = False
+        self._tier_name = ""
+
+        self._connected = False
+        self._connecting = False
+        self._busy = False
+        self._status_text = "Initialisation…"
+        self._current_session_id = ""
+        self._current_session_title = "Nouvelle conversation"
+        self._current_cwd = self._settings.default_cwd
+        self._active_assistant_row = -1
+        self._active_plan: list[dict[str, Any]] = []
+
+        self._model_options: list[dict[str, str]] = []
+        self._effort_options: list[dict[str, str]] = [
+            {"value": "low", "name": "Low"},
+            {"value": "medium", "name": "Medium"},
+            {"value": "high", "name": "High"},
+            {"value": "xhigh", "name": "Extra"},
+        ]
+        self._mode_options: list[dict[str, str]] = [
+            {"value": "default", "name": "Demander", "description": "Demande avant les éditions et commandes."},
+            {"value": "accept-edits", "name": "Éditions auto", "description": "Approuve les éditions dans le projet."},
+            {"value": "auto", "name": "Auto", "description": "Approuve les éditions et commandes sûres."},
+            {"value": "plan", "name": "Plan", "description": "Planifie avant d'agir."},
+        ]
+        self._current_model = self._settings.default_model
+        self._current_effort = self._settings.default_effort
+        self._current_mode = self._settings.default_mode
+
+        self._usage = UsageReport()
+        self._usage_dict: dict[str, Any] = self._usage.to_dict()
+
+        self._permission_queue: list[dict[str, Any]] = []
+        self._attachments: list[dict[str, str]] = []
+
+        self._recorder = VoiceRecorder(sample_rate=self._settings.audio_sample_rate)
+        self._recording = False
+        self._recording_seconds = 0
+        self._recording_target = "main"  # "main" | "hud"
+        self._rec_timer = QTimer(self)
+        self._rec_timer.setInterval(1000)
+        self._rec_timer.timeout.connect(self._on_rec_tick)
+
+        # HUD state
+        self._hud_busy = False
+        self._hud_expanded = False
+        self._hud_response_raw = ""
+        self._hud_response_html = ""
+        self._hud_status = ""
+        self._hud_attachments: list[dict[str, str]] = []
+        self._hud_session_id = ""
+        self._hud_turn_active = False
+
+        # Qt models
+        self._conversations_model = ConversationsModel(self)
+        self._messages_model = MessagesModel(self._render_markdown, self)
+
+        # ACP client
+        self._acp = self._make_acp_client()
+
+        # Connect internal signals
+        self._acpUpdateReceived.connect(self._handle_acp_update)
+        self._acpPermissionReceived.connect(self._handle_acp_permission)
+        self._acpExited.connect(self._handle_acp_exit)
+        self._acpErrorLog.connect(self._handle_acp_stderr)
+        self._readySignal.connect(self._handle_ready)
+        self._sessionCreatedSignal.connect(self._handle_session_created)
+        self._sessionLoadedSignal.connect(self._handle_session_loaded)
+        self._sessionsListedSignal.connect(self._handle_sessions_listed)
+        self._usageUpdatedSignal.connect(self._handle_usage_updated)
+        self._modelsUpdatedSignal.connect(self._handle_models_updated)
+        self._promptDoneSignal.connect(self._handle_prompt_done)
+        self._screenshotDoneSignal.connect(self._handle_screenshot_done)
+        self._toastSignal.connect(self.errorToast)
+        self._agyUpdateLineSignal.connect(self._handle_agy_update_line)
+        self._agyUpdateDoneSignal.connect(self._handle_agy_update_done)
+        self._integrationsDoneSignal.connect(self._handle_integrations_done)
+
+        # Periodic usage refresh timer
+        self._usage_timer = QTimer(self)
+        self._usage_timer.timeout.connect(self.refreshUsage)
+        self._usage_timer.start(max(30, self._settings.usage_refresh_seconds) * 1000)
+
+        self._main_window_active = False
+
+    def _make_acp_client(self) -> AcpClient:
+        return AcpClient(
+            agy_binary=self._settings.agy_binary,
+            sandbox=self._settings.sandbox,
+            on_update=lambda sid, upd: self._acpUpdateReceived.emit(sid, upd),
+            on_permission=lambda rid, params: self._acpPermissionReceived.emit(rid, params),
+            on_stderr=lambda line: self._acpErrorLog.emit(line),
+            on_exit=lambda code: self._acpExited.emit(code),
+        )
+
+    def _render_markdown(self, text: str) -> str:
+        return markdown_to_qt_html(
+            text,
+            code_bg=self._palette["codeBg"],
+            border_color=self._palette["border"],
+            accent=self._palette["accent"],
+            muted=self._palette["textMuted"],
+        )
+
+    def set_main_window_active(self, active: bool) -> None:
+        self._main_window_active = active
+
+    # ── Lifecycle ─────────────────────────────────────────────────────────
+
+    def start(self) -> None:
+        self._connect_acp_async()
+        self.refreshUsage()
+        self._fetch_version_and_models_async()
+
+    def shutdown(self) -> None:
+        self._usage_timer.stop()
+        self._rec_timer.stop()
+        if self._recorder.is_recording:
+            self._recorder.cancel()
+        self._acp.stop()
+
+    def _connect_acp_async(self) -> None:
+        if self._connecting:
+            return
+        self._connecting = True
+        self._set_status("Connexion à agy acp…")
+
+        def worker() -> None:
+            try:
+                self._acp.start(timeout=20.0)
+                self._readySignal.emit(True, "")
+            except Exception as exc:
+                self._readySignal.emit(False, str(exc))
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-init").start()
+
+    def _fetch_version_and_models_async(self) -> None:
+        agy_bin = self._settings.agy_binary
+
+        def worker() -> None:
+            ver = fetch_version(agy_bin)
+            if ver:
+                self._agy_version = ver
+                self.agyVersionChanged.emit()
+            models = fetch_models(agy_bin)
+            if models:
+                self._modelsUpdatedSignal.emit(models)
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-meta").start()
+
+    @Slot(bool, str)
+    def _handle_ready(self, ok: bool, error: str) -> None:
+        self._connecting = False
+        self._connected = ok
+        self.connectedChanged.emit()
+        if ok:
+            self._set_status("Prêt")
+            self.refreshConversations()
+            if not self._current_session_id:
+                self.newConversation()
+        else:
+            self._set_status(f"Hors ligne : {error}")
+            self.errorToast.emit("Connexion agy acp échouée", error)
+
+    @Slot(object)
+    def _handle_acp_exit(self, code: object) -> None:
+        self._connected = False
+        self._busy = False
+        self._hud_busy = False
+        self._hud_turn_active = False
+        self.connectedChanged.emit()
+        self.busyChanged.emit()
+        self.hudStateChanged.emit()
+        self._set_status(f"Serveur ACP arrêté (code {code})")
+
+    @Slot(str)
+    def _handle_acp_stderr(self, _line: str) -> None:
+        # Kept quiet unless needed; could log to cache dir later.
+        pass
+
+    def _set_status(self, text: str) -> None:
+        if self._status_text != text:
+            self._status_text = text
+            self.statusTextChanged.emit()
+
+    # ── Qt Properties ─────────────────────────────────────────────────────
+
+    @Property(QObject, constant=True)
+    def conversationsModel(self) -> ConversationsModel:
+        return self._conversations_model
+
+    @Property(QObject, constant=True)
+    def messagesModel(self) -> MessagesModel:
+        return self._messages_model
+
+    @Property("QVariantMap", notify=themeChanged)
+    def theme(self) -> dict[str, Any]:
+        return self._palette
+
+    @Property(bool, notify=connectedChanged)
+    def connected(self) -> bool:
+        return self._connected
+
+    @Property(bool, notify=busyChanged)
+    def busy(self) -> bool:
+        return self._busy
+
+    @Property(str, notify=statusTextChanged)
+    def statusText(self) -> str:
+        return self._status_text
+
+    @Property(str, notify=currentSessionChanged)
+    def currentSessionId(self) -> str:
+        return self._current_session_id
+
+    @Property(str, notify=currentSessionChanged)
+    def currentSessionTitle(self) -> str:
+        return self._current_session_title
+
+    @Property(str, notify=currentCwdChanged)
+    def currentCwd(self) -> str:
+        return self._current_cwd
+
+    @Property(str, notify=currentCwdChanged)
+    def currentCwdShort(self) -> str:
+        return Path(self._current_cwd).name or self._current_cwd
+
+    @Property("QVariantList", notify=configChanged)
+    def modelOptions(self) -> list[dict[str, str]]:
+        return self._model_options
+
+    @Property("QVariantList", notify=configChanged)
+    def effortOptions(self) -> list[dict[str, str]]:
+        return self._effort_options
+
+    @Property("QVariantList", notify=configChanged)
+    def modeOptions(self) -> list[dict[str, str]]:
+        return self._mode_options
+
+    @Property(str, notify=configChanged)
+    def currentModel(self) -> str:
+        return self._current_model
+
+    @Property(str, notify=configChanged)
+    def currentEffort(self) -> str:
+        return self._current_effort
+
+    @Property(str, notify=configChanged)
+    def currentMode(self) -> str:
+        return self._current_mode
+
+    @Property("QVariantMap", notify=usageChanged)
+    def usageData(self) -> dict[str, Any]:
+        return self._usage_dict
+
+    @Property(int, notify=usageChanged)
+    def quota5hPercent(self) -> int:
+        return self._usage.primary_5h_percent()
+
+    @Property(int, notify=usageChanged)
+    def quotaWeeklyPercent(self) -> int:
+        return self._usage.primary_weekly_percent()
+
+    @Property("QVariantMap", notify=pendingPermissionChanged)
+    def pendingPermission(self) -> dict[str, Any]:
+        return self._permission_queue[0] if self._permission_queue else {}
+
+    @Property(int, notify=pendingPermissionChanged)
+    def pendingPermissionCount(self) -> int:
+        return len(self._permission_queue)
+
+    @Property("QVariantList", notify=attachmentsChanged)
+    def attachments(self) -> list[dict[str, str]]:
+        return self._attachments
+
+    @Property(bool, notify=recordingChanged)
+    def isRecording(self) -> bool:
+        return self._recording
+
+    @Property(int, notify=recordingChanged)
+    def recordingSeconds(self) -> int:
+        return self._recording_seconds
+
+    @Property(str, notify=recordingChanged)
+    def recordingTarget(self) -> str:
+        return self._recording_target
+
+    @Property(bool, notify=hudStateChanged)
+    def hudBusy(self) -> bool:
+        return self._hud_busy
+
+    @Property(bool, notify=hudStateChanged)
+    def hudExpanded(self) -> bool:
+        return self._hud_expanded
+
+    @Property(str, notify=hudStateChanged)
+    def hudResponseHtml(self) -> str:
+        return self._hud_response_html
+
+    @Property(str, notify=hudStateChanged)
+    def hudStatus(self) -> str:
+        return self._hud_status
+
+    @Property("QVariantList", notify=hudStateChanged)
+    def hudAttachments(self) -> list[dict[str, str]]:
+        return self._hud_attachments
+
+    @Property("QVariantMap", notify=settingsChanged)
+    def settingsMap(self) -> dict[str, Any]:
+        return self._settings.to_dict()
+
+    @Property(str, notify=agyVersionChanged)
+    def agyVersion(self) -> str:
+        return self._agy_version
+
+    @Property(bool, notify=agyUpdateChanged)
+    def agyUpdating(self) -> bool:
+        return self._agy_updating
+
+    @Property(str, notify=agyUpdateChanged)
+    def agyUpdateStatus(self) -> str:
+        return self._agy_update_status
+
+    @Property(str, notify=agyUpdateChanged)
+    def agyUpdateLog(self) -> str:
+        return self._agy_update_log
+
+    @Property(bool, notify=integrationsChanged)
+    def integrationsInstalled(self) -> bool:
+        return bool(self._integrations_status.get("installed", False))
+
+    @Property("QStringList", notify=integrationsChanged)
+    def integrationsMissing(self) -> list[str]:
+        return list(self._integrations_status.get("missing") or [])
+
+    @Property(bool, notify=integrationsChanged)
+    def integrationsInstalling(self) -> bool:
+        return self._integrations_installing
+
+    @Property(bool, notify=integrationsChanged)
+    def shouldPromptInstall(self) -> bool:
+        return (not self.integrationsInstalled) and (not self._settings.install_prompt_dismissed)
+
+    @Property(str, notify=tierNameChanged)
+    def tierName(self) -> str:
+        return self._tier_name
+
+    # ── Conversations / Sessions ──────────────────────────────────────────
+
+    @Slot()
+    def reconnect(self) -> None:
+        self._acp.stop()
+        self._acp = self._make_acp_client()
+        self._connect_acp_async()
+
+    @Slot()
+    def refreshConversations(self) -> None:
+        if not self._connected:
+            return
+
+        def worker() -> None:
+            try:
+                sessions = self._acp.session_list(timeout=20.0)
+                self._sessionsListedSignal.emit(sessions)
+            except AcpError as exc:
+                self._toastSignal.emit("Erreur historique", str(exc))
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-list").start()
+
+    @Slot(object)
+    def _handle_sessions_listed(self, sessions: list[dict[str, Any]]) -> None:
+        norm = [
+            {
+                "id": str(s.get("sessionId", "")),
+                "title": str(s.get("title") or s.get("sessionId", "")[:8]),
+                "cwd": str(s.get("cwd") or ""),
+                "updatedAt": str(s.get("updatedAt") or ""),
+            }
+            for s in sessions
+            if s.get("sessionId")
+        ]
+        self._conversations_model.set_items(norm)
+        self._conversations_model.set_active(self._current_session_id)
+
+    @Slot(str)
+    def filterConversations(self, query: str) -> None:
+        self._conversations_model.set_filter(query)
+
+    @Slot()
+    @Slot(str)
+    def newConversation(self, cwd: str = "") -> None:
+        target_cwd = cwd.strip() or self._current_cwd or str(Path.home())
+        target_path = Path(target_cwd).expanduser()
+        if not target_path.exists():
+            target_path = Path.home()
+        resolved = str(target_path.resolve())
+        self._current_cwd = resolved
+        add_recent_project(self._settings, resolved)
+        save_settings(self._settings)
+        self.currentCwdChanged.emit()
+        self.settingsChanged.emit()
+
+        if not self._connected:
+            self._messages_model.clear()
+            self._current_session_id = ""
+            self._current_session_title = "Nouvelle conversation"
+            self.currentSessionChanged.emit()
+            return
+
+        self._set_status("Création d'une session…")
+
+        def worker() -> None:
+            try:
+                res = self._acp.session_new(resolved, timeout=25.0)
+                self._sessionCreatedSignal.emit(res, resolved)
+            except AcpError as exc:
+                self._toastSignal.emit("Impossible de créer la session", str(exc))
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-new-sess").start()
+
+    @Slot(object, str)
+    def _handle_session_created(self, res: dict[str, Any], cwd: str) -> None:
+        self._apply_session_config(res)
+        sid = str(res.get("sessionId", ""))
+        self._current_session_id = sid
+        self._current_session_title = "Nouvelle conversation"
+        self._current_cwd = cwd
+        self._active_assistant_row = -1
+        self._messages_model.clear()
+        self._conversations_model.set_active(sid)
+        self.currentSessionChanged.emit()
+        self.currentCwdChanged.emit()
+        self._set_status("Prêt")
+        self._apply_preferred_defaults_async(sid)
+
+    def _apply_preferred_defaults_async(self, sid: str) -> None:
+        if not sid or not self._connected:
+            return
+        desired = [
+            ("model", self._settings.default_model),
+            ("thought_level", self._settings.default_effort),
+            ("mode", self._settings.default_mode),
+        ]
+
+        def worker() -> None:
+            for cid, val in desired:
+                if not val:
+                    continue
+                try:
+                    self._acp.session_set_config_option(sid, cid, val, timeout=10.0)
+                except AcpError:
+                    if cid == "mode":
+                        try:
+                            self._acp.session_set_mode(sid, val, timeout=10.0)
+                        except AcpError:
+                            pass
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-defaults").start()
+
+    def _apply_session_config(self, res: dict[str, Any]) -> None:
+        meta = (res.get("_meta") or {}).get("antigravity") or {}
+        tier = meta.get("tier") or {}
+        if tier.get("name") and tier["name"] != self._tier_name:
+            self._tier_name = str(tier["name"])
+            self.tierNameChanged.emit()
+
+        for opt in res.get("configOptions") or []:
+            oid = opt.get("id")
+            options = opt.get("options") or []
+            current = str(opt.get("currentValue", ""))
+            if oid == "model" and options:
+                self._model_options = [{"value": str(o.get("value", "")), "name": str(o.get("name", ""))} for o in options]
+                self._current_model = current or self._current_model
+            elif oid == "thought_level" and options:
+                self._effort_options = [{"value": str(o.get("value", "")), "name": str(o.get("name", ""))} for o in options]
+                self._current_effort = current or self._current_effort
+            elif oid == "mode" and options:
+                self._mode_options = [
+                    {
+                        "value": str(o.get("value", "")),
+                        "name": str(o.get("name", "")),
+                        "description": str(o.get("description", "")),
+                    }
+                    for o in options
+                ]
+                self._current_mode = current or self._current_mode
+        self.configChanged.emit()
+
+    @Slot(str)
+    def openConversation(self, session_id: str) -> None:
+        if not session_id or not self._connected:
+            return
+        meta = next((c for c in self._conversations_model.raw_items() if c["id"] == session_id), None)
+        cwd = (meta or {}).get("cwd") or self._current_cwd or str(Path.home())
+        title = (meta or {}).get("title") or session_id[:8]
+        self._messages_model.clear()
+        self._active_assistant_row = -1
+        self._current_session_id = session_id
+        self._current_session_title = title
+        self._current_cwd = cwd
+        self._conversations_model.set_active(session_id)
+        self.currentSessionChanged.emit()
+        self.currentCwdChanged.emit()
+        self._set_status("Chargement de la conversation…")
+
+        def worker() -> None:
+            try:
+                res = self._acp.session_load(session_id, cwd, timeout=30.0)
+                self._sessionLoadedSignal.emit(res, session_id)
+            except AcpError:
+                try:
+                    res = self._acp.session_resume(session_id, cwd, timeout=30.0)
+                    self._sessionLoadedSignal.emit(res, session_id)
+                except AcpError as exc2:
+                    self._toastSignal.emit("Impossible de reprendre", str(exc2))
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-load-sess").start()
+
+    @Slot(object, str)
+    def _handle_session_loaded(self, res: dict[str, Any], _sid: str) -> None:
+        self._apply_session_config(res)
+        self._set_status("Prêt")
+        self.scrollToBottom.emit()
+
+    @Slot(str)
+    def deleteConversation(self, session_id: str) -> None:
+        if not session_id:
+            return
+
+        def worker() -> None:
+            ok, msg = delete_conversation(session_id, self._settings.agy_binary)
+            if ok:
+                self._toastSignal.emit("Conversation supprimée", session_id[:8])
+                if self._connected:
+                    sessions = self._acp.session_list(timeout=20.0)
+                    self._sessionsListedSignal.emit(sessions)
+            else:
+                self._toastSignal.emit("Suppression échouée", msg)
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-del-sess").start()
+        if session_id == self._current_session_id:
+            self.newConversation()
+
+    @Slot(str)
+    def setProjectDirectory(self, path_or_url: str) -> None:
+        local = QUrl(path_or_url).toLocalFile() if path_or_url.startswith("file://") else path_or_url
+        if local and Path(local).is_dir():
+            self.newConversation(local)
+
+    # ── Model / Effort / Mode ─────────────────────────────────────────────
+
+    def _set_config(self, config_id: str, value: str) -> None:
+        if not value:
+            return
+        if config_id == "model":
+            self._current_model = value
+            self._settings.default_model = value
+        elif config_id == "thought_level":
+            self._current_effort = value
+            self._settings.default_effort = value
+        elif config_id == "mode":
+            self._current_mode = value
+            self._settings.default_mode = value
+        save_settings(self._settings)
+        self.configChanged.emit()
+        self.settingsChanged.emit()
+
+        sid = self._current_session_id
+        if not sid or not self._connected:
+            return
+
+        def worker() -> None:
+            try:
+                self._acp.session_set_config_option(sid, config_id, value, timeout=15.0)
+            except AcpError as exc:
+                if config_id == "mode":
+                    try:
+                        self._acp.session_set_mode(sid, value, timeout=15.0)
+                        return
+                    except AcpError:
+                        pass
+                self._toastSignal.emit("Changement refusé", str(exc))
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-cfg").start()
+
+    @Slot(str)
+    def setModel(self, value: str) -> None:
+        self._set_config("model", value)
+
+    @Slot(str)
+    def setEffort(self, value: str) -> None:
+        self._set_config("thought_level", value)
+
+    @Slot(str)
+    def setMode(self, value: str) -> None:
+        self._set_config("mode", value)
+
+    # ── Prompting & Streaming ─────────────────────────────────────────────
+
+    @Slot(str)
+    def sendPrompt(self, text: str) -> None:
+        prompt_text = text.strip()
+        if (not prompt_text and not self._attachments) or self._busy:
+            return
+        if not self._connected:
+            self.errorToast.emit("Hors ligne", "Connexion à agy acp requise.")
+            return
+
+        attachments = list(self._attachments)
+        self._attachments.clear()
+        self.attachmentsChanged.emit()
+
+        if not self._current_session_id:
+            self._create_and_send(prompt_text, attachments, is_hud=False)
+            return
+        self._dispatch_prompt(self._current_session_id, prompt_text, attachments, is_hud=False)
+
+    @Slot(str)
+    def sendHudPrompt(self, text: str) -> None:
+        prompt_text = text.strip()
+        if (not prompt_text and not self._hud_attachments) or self._hud_busy:
+            return
+        if not self._connected:
+            self._hud_status = "Hors ligne"
+            self.hudStateChanged.emit()
+            return
+        attachments = list(self._hud_attachments)
+        self._hud_attachments.clear()
+        self._hud_response_raw = ""
+        self._hud_response_html = ""
+        self._hud_busy = True
+        self._hud_expanded = True
+        self._hud_status = "Réflexion…"
+        self.hudStateChanged.emit()
+
+        if not self._current_session_id:
+            self._create_and_send(prompt_text, attachments, is_hud=True)
+        else:
+            self._hud_session_id = self._current_session_id
+            self._dispatch_prompt(self._current_session_id, prompt_text, attachments, is_hud=True)
+
+    def _create_and_send(self, prompt_text: str, attachments: list[dict[str, str]], *, is_hud: bool) -> None:
+        cwd = self._current_cwd or str(Path.home())
+
+        def worker() -> None:
+            try:
+                res = self._acp.session_new(cwd, timeout=25.0)
+                self._sessionCreatedSignal.emit(res, cwd)
+                sid = str(res.get("sessionId", ""))
+                if is_hud:
+                    self._hud_session_id = sid
+                self._dispatch_prompt(sid, prompt_text, attachments, is_hud=is_hud)
+            except AcpError as exc:
+                self._promptDoneSignal.emit("", {}, str(exc))
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-create-send").start()
+
+    def _dispatch_prompt(
+        self,
+        session_id: str,
+        prompt_text: str,
+        attachments: list[dict[str, str]],
+        *,
+        is_hud: bool,
+    ) -> None:
+        now_str = datetime.now().strftime("%H:%M")
+        self._messages_model.append_message(
+            "user",
+            prompt_text or "(Pièce jointe)",
+            attachments=attachments,
+            timestamp=now_str,
+        )
+        self._active_assistant_row = self._messages_model.append_message(
+            "assistant",
+            "",
+            thought_expanded=self._settings.show_thinking_expanded,
+            timestamp=now_str,
+            streaming=True,
+        )
+        if not self._current_session_title or self._current_session_title == "Nouvelle conversation":
+            snippet = (prompt_text or "Pièce jointe").splitlines()[0][:56]
+            self._current_session_title = snippet
+            self.currentSessionChanged.emit()
+
+        self._busy = True
+        self._hud_turn_active = is_hud
+        if is_hud:
+            self._hud_session_id = session_id
+            self._hud_busy = True
+            self._hud_status = "Génération…"
+            self.hudStateChanged.emit()
+        self.busyChanged.emit()
+        self._set_status("Génération…")
+        self.scrollToBottom.emit()
+
+        blocks: list[dict[str, Any]] = []
+        for att in attachments:
+            blocks.append(encode_file_to_acp_block(att["path"]))
+        if prompt_text:
+            blocks.append({"type": "text", "text": prompt_text})
+
+        def worker() -> None:
+            try:
+                res = self._acp.session_prompt(session_id, blocks, timeout=0.0)
+                self._promptDoneSignal.emit(session_id, res, "")
+            except AcpError as exc:
+                self._promptDoneSignal.emit(session_id, {}, str(exc))
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-prompt").start()
+
+    @Slot()
+    def cancelPrompt(self) -> None:
+        sid = self._current_session_id
+        if sid and self._connected:
+            try:
+                self._acp.session_cancel(sid)
+            except AcpError:
+                pass
+        self._permission_queue.clear()
+        self.pendingPermissionChanged.emit()
+        self._set_status("Annulation…")
+
+    @Slot(str, object)
+    def _handle_acp_update(self, session_id: str, update: dict[str, Any]) -> None:
+        kind = str(update.get("sessionUpdate", ""))
+
+        # During session/load replay, create rows lazily
+        if kind == "user_message_chunk" and not self._busy and session_id == self._current_session_id:
+            content = update.get("content") or {}
+            text = str(content.get("text", "")) if isinstance(content, dict) else ""
+            if text:
+                self._messages_model.append_message("user", text)
+            return
+
+        if session_id and self._current_session_id and session_id != self._current_session_id:
+            return
+
+        if kind in ("agent_message_chunk", "agent_thought_chunk"):
+            if self._active_assistant_row < 0:
+                self._active_assistant_row = self._messages_model.append_message(
+                    "assistant",
+                    "",
+                    thought_expanded=self._settings.show_thinking_expanded,
+                    streaming=True,
+                )
+            content = update.get("content") or {}
+            text = str(content.get("text", "")) if isinstance(content, dict) else ""
+            if not text:
+                return
+            if kind == "agent_message_chunk":
+                self._messages_model.append_text_chunk(self._active_assistant_row, text)
+                if self._hud_turn_active:
+                    self._hud_response_raw += text
+                    self._hud_response_html = self._render_markdown(self._hud_response_raw)
+                    self.hudStateChanged.emit()
+            else:
+                self._messages_model.append_thought_chunk(self._active_assistant_row, text)
+                if self._hud_turn_active and not self._hud_response_raw:
+                    self._hud_status = "Réflexion en cours…"
+                    self.hudStateChanged.emit()
+            self.scrollToBottom.emit()
+            return
+
+        if kind in ("tool_call", "tool_call_update"):
+            if self._active_assistant_row < 0:
+                self._active_assistant_row = self._messages_model.append_message("assistant", "", streaming=True)
+            self._messages_model.upsert_tool_call(self._active_assistant_row, update)
+            title = str(update.get("title") or "")
+            if title:
+                self._set_status(f"Outil : {title}")
+                if self._hud_turn_active:
+                    self._hud_status = f"Outil : {title}"
+                    self.hudStateChanged.emit()
+            self.scrollToBottom.emit()
+            return
+
+        if kind == "current_mode_update":
+            mode_id = str(update.get("currentModeId", ""))
+            if mode_id:
+                self._current_mode = mode_id
+                self.configChanged.emit()
+            return
+
+        if kind == "session_info_update":
+            title = str(update.get("title", ""))
+            if title and session_id == self._current_session_id:
+                self._current_session_title = title
+                self.currentSessionChanged.emit()
+            return
+
+        if kind == "plan":
+            entries = update.get("entries")
+            if isinstance(entries, list):
+                self._active_plan = entries
+
+    @Slot(str, object, str)
+    def _handle_prompt_done(self, session_id: str, res: dict[str, Any], error: str) -> None:
+        if self._active_assistant_row >= 0:
+            self._messages_model.set_streaming(self._active_assistant_row, False)
+            if error:
+                self._messages_model.append_text_chunk(self._active_assistant_row, f"\n\n> **Erreur :** {error}")
+        self._busy = False
+        was_hud = self._hud_turn_active
+        self._hud_turn_active = False
+        self._hud_busy = False
+        self._hud_status = f"Erreur : {error}" if error else "Terminé"
+        self.busyChanged.emit()
+        self.hudStateChanged.emit()
+        self._set_status("Prêt" if not error else "Erreur")
+
+        if self._settings.notifications and self._settings.notify_on_finish and not self._main_window_active and not was_hud:
+            preview = self._messages_model.raw_text(self._active_assistant_row)[:140]
+            notify(
+                "Gemdesk — Réponse prête",
+                error or preview or "La tâche est terminée.",
+                urgency="normal",
+            )
+
+        self.refreshConversations()
+        self.refreshUsage()
+
+    # ── Permissions ───────────────────────────────────────────────────────
+
+    @Slot(object, object)
+    def _handle_acp_permission(self, req_id: Any, params: dict[str, Any]) -> None:
+        subject = params.get("subject") or {}
+        tool_call = subject.get("toolCall") if isinstance(subject, dict) else {}
+        if not tool_call:
+            tool_call = params.get("toolCall") or {}
+        entry = {
+            "reqId": req_id,
+            "sessionId": str(params.get("sessionId", "")),
+            "title": str(params.get("title") or tool_call.get("title") or "Autorisation requise"),
+            "description": str(params.get("description") or ""),
+            "kind": str(tool_call.get("kind") or "execute"),
+            "options": [
+                {
+                    "optionId": str(o.get("optionId", "")),
+                    "name": str(o.get("name", "")),
+                    "kind": str(o.get("kind", "")),
+                }
+                for o in (params.get("options") or [])
+                if isinstance(o, dict)
+            ],
+        }
+        self._permission_queue.append(entry)
+        self.pendingPermissionChanged.emit()
+        self._set_status("En attente d'autorisation…")
+        if self._settings.notifications and self._settings.notify_on_permission:
+            notify("Gemdesk — Autorisation requise", entry["title"], urgency="critical", timeout_ms=10000)
+        if not self._main_window_active and not self._hud_turn_active:
+            self.requestShowMain.emit()
+
+    @Slot(str)
+    def respondPermission(self, option_id: str) -> None:
+        if not self._permission_queue:
+            return
+        entry = self._permission_queue.pop(0)
+        self.pendingPermissionChanged.emit()
+        try:
+            self._acp.reply_permission(entry["reqId"], option_id or None)
+        except AcpError as exc:
+            self.errorToast.emit("Erreur permission", str(exc))
+        if not self._permission_queue and self._busy:
+            self._set_status("Génération…")
+
+    # ── Message utilities ─────────────────────────────────────────────────
+
+    @Slot(int)
+    def toggleThought(self, row: int) -> None:
+        self._messages_model.toggle_thought(row)
+
+    @Slot(int)
+    def copyMessage(self, row: int) -> None:
+        text = self._messages_model.raw_text(row)
+        if text:
+            copy_to_clipboard(text)
+
+    @Slot(str)
+    def copyText(self, text: str) -> None:
+        if text:
+            copy_to_clipboard(text)
+
+    # ── Attachments, Clipboard, Spectacle, Voice ──────────────────────────
+
+    def _add_attachment_path(self, path_str: str, *, target: str = "main") -> None:
+        local = QUrl(path_str).toLocalFile() if path_str.startswith("file://") else path_str
+        p = Path(local).expanduser()
+        if not p.exists():
+            return
+        kind = "dir" if p.is_dir() else (
+            "image" if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+            else "audio" if p.suffix.lower() in {".wav", ".mp3", ".ogg", ".flac"}
+            else "file"
+        )
+        item = {"path": str(p.resolve()), "name": p.name or str(p), "kind": kind}
+        bucket = self._hud_attachments if target == "hud" else self._attachments
+        if not any(a["path"] == item["path"] for a in bucket):
+            bucket.append(item)
+            if target == "hud":
+                self.hudStateChanged.emit()
+            else:
+                self.attachmentsChanged.emit()
+
+    @Slot(str)
+    def addAttachment(self, path_or_url: str) -> None:
+        self._add_attachment_path(path_or_url, target="main")
+
+    @Slot(str)
+    def addHudAttachment(self, path_or_url: str) -> None:
+        self._add_attachment_path(path_or_url, target="hud")
+
+    @Slot(int)
+    def removeAttachment(self, index: int) -> None:
+        if 0 <= index < len(self._attachments):
+            self._attachments.pop(index)
+            self.attachmentsChanged.emit()
+
+    @Slot(int)
+    def removeHudAttachment(self, index: int) -> None:
+        if 0 <= index < len(self._hud_attachments):
+            self._hud_attachments.pop(index)
+            self.hudStateChanged.emit()
+
+    @Slot(str)
+    def attachClipboard(self, target: str = "main") -> None:
+        clip = read_clipboard()
+        kind = clip.get("kind")
+        if kind == "image":
+            self._add_attachment_path(clip["path"], target=target)
+        elif kind == "text":
+            # Save snippet to temp file so user sees it as an attached chip
+            import tempfile
+
+            fd = tempfile.NamedTemporaryFile(prefix="gemdesk-clip-", suffix=".txt", delete=False, mode="w", encoding="utf-8")
+            with fd:
+                fd.write(clip["text"])
+            self._add_attachment_path(fd.name, target=target)
+        else:
+            self.errorToast.emit("Presse-papiers vide", "Aucun texte ni image détecté.")
+
+    @Slot(str, str)
+    def captureScreenshot(self, mode: str = "region", target: str = "main") -> None:
+        is_hud = target == "hud"
+        if is_hud:
+            self.requestHideHud.emit()
+
+        def worker() -> None:
+            time.sleep(0.18)
+            path, err = capture_screenshot(mode)
+            self._screenshotDoneSignal.emit(path or "", err, is_hud)
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-shot").start()
+
+    @Slot(str, str, bool)
+    def _handle_screenshot_done(self, path: str, err: str, is_hud: bool) -> None:
+        if path:
+            self._add_attachment_path(path, target="hud" if is_hud else "main")
+        elif err:
+            self.errorToast.emit("Capture", err)
+        if is_hud:
+            self.requestShowHud.emit()
+        else:
+            self.requestShowMain.emit()
+
+    @Slot(str)
+    def toggleVoiceRecording(self, target: str = "main") -> None:
+        if self._recording:
+            path = self._recorder.stop()
+            self._rec_timer.stop()
+            self._recording = False
+            self._recording_seconds = 0
+            rec_target = self._recording_target
+            self.recordingChanged.emit()
+            if path:
+                self._add_attachment_path(path, target=rec_target)
+            else:
+                self.errorToast.emit("Audio vide", "Aucun son enregistré.")
+        else:
+            self._recording_target = target
+            self._recorder.sample_rate = self._settings.audio_sample_rate
+            ok, err = self._recorder.start()
+            if ok:
+                self._recording = True
+                self._recording_seconds = 0
+                self._rec_timer.start()
+                self.recordingChanged.emit()
+            else:
+                self.errorToast.emit("Micro indisponible", err)
+
+    @Slot()
+    def cancelVoiceRecording(self) -> None:
+        if self._recording:
+            self._recorder.cancel()
+            self._rec_timer.stop()
+            self._recording = False
+            self._recording_seconds = 0
+            self.recordingChanged.emit()
+
+    def _on_rec_tick(self) -> None:
+        self._recording_seconds += 1
+        self.recordingChanged.emit()
+
+    # ── HUD helpers ───────────────────────────────────────────────────────
+
+    @Slot(bool)
+    def setHudExpanded(self, expanded: bool) -> None:
+        val = bool(expanded)
+        if self._hud_expanded != val:
+            self._hud_expanded = val
+            self.hudStateChanged.emit()
+            if val:
+                self.scrollToBottom.emit()
+
+    @Slot()
+    def toggleHudExpanded(self) -> None:
+        self.setHudExpanded(not self._hud_expanded)
+
+    @Slot()
+    def openHudNewConversation(self) -> None:
+        self._hud_response_raw = ""
+        self._hud_response_html = ""
+        self._hud_status = ""
+        self._hud_attachments.clear()
+        self._hud_expanded = False
+        self.hudStateChanged.emit()
+        self.newConversation()
+        self.requestShowHud.emit()
+
+    @Slot()
+    def clearHud(self) -> None:
+        self._hud_response_raw = ""
+        self._hud_response_html = ""
+        self._hud_status = ""
+        self._hud_attachments.clear()
+        self.hudStateChanged.emit()
+
+    @Slot()
+    def promoteHudToMain(self) -> None:
+        self.requestHideHud.emit()
+        self.requestShowMain.emit()
+        self.scrollToBottom.emit()
+
+    @Slot()
+    def demoteMainToHud(self) -> None:
+        self._hud_expanded = True
+        self.hudStateChanged.emit()
+        self.requestHideMain.emit()
+        self.requestShowHud.emit()
+        self.scrollToBottom.emit()
+
+    # ── agy-cli self-update ───────────────────────────────────────────────
+
+    @Slot()
+    def updateAgy(self) -> None:
+        if self._agy_updating:
+            return
+        self._agy_updating = True
+        self._agy_update_status = "Mise à jour d'agy-cli en cours…"
+        self._agy_update_log = ""
+        self.agyUpdateChanged.emit()
+
+        agy_bin = self._settings.agy_binary
+
+        def worker() -> None:
+            ok, output = run_agy_update(
+                agy_bin,
+                timeout=180.0,
+                on_line=lambda line: self._agyUpdateLineSignal.emit(line),
+            )
+            self._agyUpdateDoneSignal.emit(ok, output)
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-agy-update").start()
+
+    @Slot(str)
+    def _handle_agy_update_line(self, line: str) -> None:
+        if self._agy_update_log:
+            self._agy_update_log += "\n" + line
+        else:
+            self._agy_update_log = line
+        # Keep the log reasonably sized
+        if len(self._agy_update_log) > 12000:
+            self._agy_update_log = self._agy_update_log[-12000:]
+        self.agyUpdateChanged.emit()
+
+    @Slot(bool, str)
+    def _handle_agy_update_done(self, ok: bool, output: str) -> None:
+        self._agy_updating = False
+        if not self._agy_update_log and output:
+            self._agy_update_log = output
+        if ok:
+            self._agy_update_status = "agy-cli est à jour."
+            self.agyUpdateChanged.emit()
+            self._fetch_version_and_models_async()
+            self.errorToast.emit("agy-cli mis à jour", "Reconnexion ACP recommandée si une nouvelle version a été installée.")
+            if not self._busy:
+                self.reconnect()
+        else:
+            self._agy_update_status = "Échec de la mise à jour d'agy-cli."
+            self.agyUpdateChanged.emit()
+            self.errorToast.emit("Erreur mise à jour agy", output[:160] or "Voir les journaux dans Paramètres.")
+
+    # ── KDE integrations installer ────────────────────────────────────────
+
+    @Slot()
+    def refreshIntegrationsStatus(self) -> None:
+        self._integrations_status = check_integrations_status()
+        self.integrationsChanged.emit()
+
+    @Slot()
+    def dismissInstallPrompt(self) -> None:
+        self._settings.install_prompt_dismissed = True
+        save_settings(self._settings)
+        self.settingsChanged.emit()
+        self.integrationsChanged.emit()
+
+    @Slot()
+    def installIntegrations(self) -> None:
+        if self._integrations_installing:
+            return
+        self._integrations_installing = True
+        self.integrationsChanged.emit()
+
+        def worker() -> None:
+            ok, msg = install_integrations()
+            self._integrationsDoneSignal.emit(ok, msg)
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-install").start()
+
+    @Slot(bool, str)
+    def _handle_integrations_done(self, ok: bool, msg: str) -> None:
+        self._integrations_installing = False
+        self._integrations_status = check_integrations_status()
+        if ok:
+            self._settings.install_prompt_dismissed = False
+            save_settings(self._settings)
+            self.settingsChanged.emit()
+            self.errorToast.emit(
+                "Intégration KDE installée",
+                "Raccourcis (Meta+Shift+G / Meta+Ctrl+G), KRunner, Dolphin et Plasmoid prêts !",
+            )
+        else:
+            self.errorToast.emit("Installation incomplète", msg[:200])
+        self.integrationsChanged.emit()
+
+    # ── Usage & Models ────────────────────────────────────────────────────
+
+    @Slot()
+    def refreshUsage(self) -> None:
+        agy_bin = self._settings.agy_binary
+
+        def worker() -> None:
+            report = fetch_usage(agy_bin)
+            self._usageUpdatedSignal.emit(report)
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-usage").start()
+
+    @Slot(object)
+    def _handle_usage_updated(self, report: UsageReport) -> None:
+        self._usage = report
+        self._usage_dict = report.to_dict()
+        self.usageChanged.emit()
+
+    @Slot(object)
+    def _handle_models_updated(self, models: list[dict[str, str]]) -> None:
+        if not self._model_options and models:
+            self._model_options = [{"value": m["id"], "name": m["name"]} for m in models]
+            self.configChanged.emit()
+
+    # ── Settings ──────────────────────────────────────────────────────────
+
+    @Slot("QVariantMap")
+    def updateSettings(self, patch: dict[str, Any]) -> None:
+        data = self._settings.to_dict()
+        data.update(patch)
+        old_sandbox = self._settings.sandbox
+        self._settings = Settings.from_dict(data)
+        save_settings(self._settings)
+        self._usage_timer.setInterval(max(30, self._settings.usage_refresh_seconds) * 1000)
+        self.settingsChanged.emit()
+        if self._settings.sandbox != old_sandbox:
+            self.reconnect()
+
+    @Slot()
+    def reloadTheme(self) -> None:
+        self._palette = load_kde_palette()
+        self.themeChanged.emit()
+
+    # ── External D-Bus / KRunner / Dolphin entrypoints ────────────────────
+
+    def handle_external_ask(self, prompt: str, *, hud: bool = False) -> None:
+        if hud:
+            self.requestShowHud.emit()
+            self.sendHudPrompt(prompt)
+        else:
+            self.requestShowMain.emit()
+            self.sendPrompt(prompt)
+
+    def handle_external_attach(self, paths: list[str], *, auto_ask: bool = False) -> None:
+        for p in paths:
+            self._add_attachment_path(p, target="main")
+        self.requestShowMain.emit()
+        if auto_ask and paths:
+            names = ", ".join(Path(p).name for p in paths[:5])
+            self.sendPrompt(f"Analyse et résume : {names}")
+
+    def handle_krunner_run(self, match_id: str, _action_id: str) -> None:
+        if match_id == "action:show":
+            self.requestShowMain.emit()
+        elif match_id == "action:hud":
+            self.requestShowHud.emit()
+        elif match_id == "action:hud-new":
+            self.openHudNewConversation()
+        elif match_id == "action:shot":
+            self.captureScreenshot("region", "hud")
+        elif match_id == "action:clip":
+            self.attachClipboard("hud")
+            self.requestShowHud.emit()
+        elif match_id.startswith("ask:"):
+            self.handle_external_ask(match_id[4:], hud=False)
+        elif match_id.startswith("hud:"):
+            self.handle_external_ask(match_id[4:], hud=True)
+        elif match_id.startswith("conv:"):
+            self.requestShowMain.emit()
+            self.openConversation(match_id[5:])

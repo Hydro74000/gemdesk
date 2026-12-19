@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Tests & Validation
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install system packages for Qt/DBus/validation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            desktop-file-utils \
+            libdbus-1-dev \
+            libdbus-glib-1-2 \
+            libegl1 \
+            libgl1 \
+            libglib2.0-dev \
+            libgirepository1.0-dev \
+            libxkbcommon-x11-0 \
+            libxcb-cursor0 \
+            pkg-config \
+            libcairo2-dev \
+            python3-gi
+
+      - name: Install Python test dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install PySide6 dbus-python
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Validate QML files (offscreen)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python3 - <<'PY'
+          import sys
+          from pathlib import Path
+          from PySide6.QtCore import QUrl
+          from PySide6.QtWidgets import QApplication
+          from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
+          from gemdesk.controller import GemdeskController
+
+          app = QApplication(sys.argv)
+          ctrl = GemdeskController()
+          eng = QQmlApplicationEngine()
+          eng.rootContext().setContextProperty("backend", ctrl)
+
+          errors = 0
+          for qml_file in sorted(Path("gemdesk/qml").resolve().glob("*.qml")):
+              comp = QQmlComponent(eng, QUrl.fromLocalFile(str(qml_file)))
+              if comp.isError():
+                  print(f"FAIL {qml_file.name}: {comp.errorString()}")
+                  errors += 1
+              else:
+                  print(f"OK   {qml_file.name}")
+          sys.exit(errors)
+          PY
+
+      - name: Validate shell scripts, JSON metadata, and .desktop files
+        run: |
+          bash -n bin/gemdesk scripts/install.sh scripts/uninstall.sh packaging/AppRun packaging/build_appimage.sh
+          python3 -m json.tool integrations/plasmoid/org.gemdesk.quota/metadata.json >/dev/null
+          desktop-file-validate \
+            integrations/desktop/org.gemdesk.desktop \
+            integrations/desktop/org.gemdesk.hud.desktop \
+            integrations/desktop/org.gemdesk.hud-new.desktop

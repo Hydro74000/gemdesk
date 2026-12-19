@@ -1,0 +1,264 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Dialog {
+    id: root
+    title: "Paramètres Gemdesk"
+    width: 500
+    modal: true
+    anchors.centerIn: Overlay.overlay
+    standardButtons: Dialog.Cancel | Dialog.Save
+
+    property bool _sandbox: false
+    property bool _notifications: true
+    property bool _notifyPerm: true
+    property bool _notifyFinish: true
+    property bool _startMin: false
+    property bool _closeTray: true
+    property bool _showThinking: false
+    property string _krunnerPrefix: "gem"
+    property int _fontSize: 13
+    property int _usageInterval: 120
+
+    onOpened: {
+        var s = backend.settingsMap
+        _sandbox = Boolean(s.sandbox)
+        _notifications = Boolean(s.notifications)
+        _notifyPerm = Boolean(s.notify_on_permission)
+        _notifyFinish = Boolean(s.notify_on_finish)
+        _startMin = Boolean(s.start_minimized)
+        _closeTray = Boolean(s.close_to_tray)
+        _showThinking = Boolean(s.show_thinking_expanded)
+        _krunnerPrefix = s.krunner_prefix || "gem"
+        _fontSize = s.font_size || 13
+        _usageInterval = s.usage_refresh_seconds || 120
+    }
+
+    onAccepted: {
+        backend.updateSettings({
+            sandbox: sandboxSwitch.checked,
+            notifications: notifSwitch.checked,
+            notify_on_permission: permNotifSwitch.checked,
+            notify_on_finish: finishNotifSwitch.checked,
+            start_minimized: startMinSwitch.checked,
+            close_to_tray: closeTraySwitch.checked,
+            show_thinking_expanded: thinkSwitch.checked,
+            krunner_prefix: prefixField.text.trim() || "gem",
+            font_size: fontSpin.value,
+            usage_refresh_seconds: usageSpin.value
+        })
+    }
+
+    background: Rectangle {
+        radius: 12
+        color: backend.theme.card
+        border.color: backend.theme.border
+        border.width: 1
+    }
+
+    header: Rectangle {
+        implicitHeight: 44
+        color: "transparent"
+        Text {
+            anchors.left: parent.left
+            anchors.leftMargin: 18
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Paramètres Gemdesk"
+            color: backend.theme.text
+            font.pixelSize: 15
+            font.weight: Font.Bold
+        }
+    }
+
+    contentItem: ColumnLayout {
+        spacing: 10
+
+        Switch {
+            id: sandboxSwitch
+            checked: root._sandbox
+            text: "Mode sandbox terminal (`agy acp --sandbox`)"
+        }
+        Switch {
+            id: notifSwitch
+            checked: root._notifications
+            text: "Notifications bureau KDE"
+        }
+        Switch {
+            id: permNotifSwitch
+            checked: root._notifyPerm
+            enabled: notifSwitch.checked
+            text: "Notifier les demandes de permission"
+        }
+        Switch {
+            id: finishNotifSwitch
+            checked: root._notifyFinish
+            enabled: notifSwitch.checked
+            text: "Notifier la fin de génération en arrière-plan"
+        }
+        Switch {
+            id: closeTraySwitch
+            checked: root._closeTray
+            text: "Réduire dans la barre système à la fermeture"
+        }
+        Switch {
+            id: startMinSwitch
+            checked: root._startMin
+            text: "Démarrer réduit dans la barre système"
+        }
+        Switch {
+            id: thinkSwitch
+            checked: root._showThinking
+            text: "Déplier le bloc de raisonnement par défaut"
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Text { Layout.fillWidth: true; text: "Préfixe KRunner"; color: backend.theme.text }
+            TextField {
+                id: prefixField
+                Layout.preferredWidth: 120
+                text: root._krunnerPrefix
+                placeholderText: "gem"
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Text { Layout.fillWidth: true; text: "Taille du texte"; color: backend.theme.text }
+            SpinBox { id: fontSpin; from: 11; to: 20; value: root._fontSize }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Text { Layout.fillWidth: true; text: "Actualisation quota (sec)"; color: backend.theme.text }
+            SpinBox { id: usageSpin; from: 30; to: 900; stepSize: 30; value: root._usageInterval }
+        }
+
+        // ── Conditional KDE integration button (hidden once fully installed) ──
+        Rectangle {
+            Layout.fillWidth: true
+            visible: !backend.integrationsInstalled
+            radius: 8
+            color: backend.theme.accentSoft
+            border.color: backend.theme.accent
+            border.width: 1
+            implicitHeight: kdeInstRow.implicitHeight + 14
+
+            RowLayout {
+                id: kdeInstRow
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 7
+                spacing: 8
+
+                Text {
+                    Layout.fillWidth: true
+                    color: backend.theme.text
+                    font.pixelSize: 11
+                    wrapMode: Text.Wrap
+                    text: "Intégration KDE incomplète (" + backend.integrationsMissing.length + " manquant(s))."
+                }
+
+                Button {
+                    text: backend.integrationsInstalling ? "Installation…" : "Installer KDE"
+                    enabled: !backend.integrationsInstalling
+                    onClicked: backend.installIntegrations()
+                }
+            }
+        }
+
+        // ── agy-cli update section ──
+        Rectangle {
+            Layout.fillWidth: true
+            radius: 8
+            color: backend.theme.surfaceAlt
+            border.color: backend.theme.border
+            border.width: 1
+            implicitHeight: updCol.implicitHeight + 16
+
+            ColumnLayout {
+                id: updCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 8
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Text {
+                            text: "agy-cli : " + (backend.agyVersion || "?")
+                            color: backend.theme.text
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+                        Text {
+                            visible: Boolean(backend.agyUpdateStatus)
+                            text: backend.agyUpdateStatus
+                            color: backend.theme.textMuted
+                            font.pixelSize: 11
+                        }
+                    }
+                    Button {
+                        text: backend.agyUpdating ? "Mise à jour…" : "Mettre à jour agy"
+                        enabled: !backend.agyUpdating
+                        onClicked: backend.updateAgy()
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    visible: Boolean(backend.agyUpdateLog)
+                    radius: 6
+                    color: backend.theme.codeBg
+                    border.color: backend.theme.border
+                    border.width: 1
+                    implicitHeight: Math.min(110, updLogText.implicitHeight + 10)
+                    clip: true
+
+                    Flickable {
+                        anchors.fill: parent
+                        anchors.margins: 5
+                        contentWidth: width
+                        contentHeight: updLogText.implicitHeight
+                        clip: true
+
+                        TextEdit {
+                            id: updLogText
+                            width: parent.width
+                            readOnly: true
+                            selectByMouse: true
+                            wrapMode: TextEdit.WrapAnywhere
+                            text: backend.agyUpdateLog
+                            color: backend.theme.textMuted
+                            font.family: "monospace"
+                            font.pixelSize: 10
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            radius: 8
+            color: backend.theme.surfaceAlt
+            implicitHeight: hintText.implicitHeight + 14
+            Text {
+                id: hintText
+                anchors.fill: parent
+                anchors.margins: 7
+                color: backend.theme.textMuted
+                font.pixelSize: 11
+                wrapMode: Text.Wrap
+                text: "Raccourcis globaux KDE :\n• HUD (reprendre) : Gemdesk HUD (" + (backend.settingsMap.hud_shortcut_hint || "Meta+Shift+G") + ")\n• HUD (nouvelle conv.) : Gemdesk HUD (Nouvelle) (" + (backend.settingsMap.hud_new_shortcut_hint || "Meta+Ctrl+G") + ")\nConfigurables dans Configuration du système → Raccourcis."
+            }
+        }
+    }
+}
