@@ -47,7 +47,7 @@ from .self_update import (
     is_release_update_available,
     spawn_replacement_process,
 )
-from .models import ConversationsModel, MessagesModel
+from .models import ConversationsModel, MessagesModel, update_tool_call_entry
 
 
 class GemdeskController(QObject):
@@ -148,6 +148,11 @@ class GemdeskController(QObject):
         self._current_cwd = self._settings.default_cwd
         self._active_assistant_row = -1
         self._active_plan: list[dict[str, Any]] = []
+        self._loading_session = False
+        self._session_gen = 0
+        self._replay_events: list[dict[str, Any]] = []
+        self._stream_dirty_row = -1
+        self._stream_scroll_pending = False
 
         self._model_options: list[dict[str, str]] = []
         self._effort_options: list[dict[str, str]] = [
@@ -240,6 +245,12 @@ class GemdeskController(QObject):
         if self._settings.check_updates_enabled:
             self._remote_update_timer.start()
 
+        # Coalesce live streaming Markdown renders & scrolls (~16 fps)
+        self._stream_flush_timer = QTimer(self)
+        self._stream_flush_timer.setSingleShot(True)
+        self._stream_flush_timer.setInterval(60)
+        self._stream_flush_timer.timeout.connect(self._flush_stream_updates)
+
         self._main_window_active = False
 
     def _make_acp_client(self) -> AcpClient:
@@ -278,6 +289,7 @@ class GemdeskController(QObject):
         self._usage_timer.stop()
         self._appimage_timer.stop()
         self._remote_update_timer.stop()
+        self._stream_flush_timer.stop()
         self._rec_timer.stop()
         if self._recorder.is_recording:
             self._recorder.cancel()
@@ -644,24 +656,34 @@ class GemdeskController(QObject):
             return
 
         self._set_status("Création d'une session…")
+        self._session_gen += 1
+        gen = self._session_gen
 
         def worker() -> None:
             try:
                 res = self._acp.session_new(resolved, timeout=25.0)
-                self._sessionCreatedSignal.emit(res, resolved)
+                self._sessionCreatedSignal.emit(res, f"{gen}\x00{resolved}")
             except AcpError as exc:
                 self._toastSignal.emit("Impossible de créer la session", str(exc))
 
         threading.Thread(target=worker, daemon=True, name="gemdesk-new-sess").start()
 
     @Slot(object, str)
-    def _handle_session_created(self, res: dict[str, Any], cwd: str) -> None:
+    def _handle_session_created(self, res: dict[str, Any], cwd_tagged: str) -> None:
+        if "\x00" in cwd_tagged:
+            gen_str, cwd = cwd_tagged.split("\x00", 1)
+            if int(gen_str) != self._session_gen:
+                return
+        else:
+            cwd = cwd_tagged
         self._apply_session_config(res)
         sid = str(res.get("sessionId", ""))
         self._current_session_id = sid
         self._current_session_title = "Nouvelle conversation"
         self._current_cwd = cwd
         self._active_assistant_row = -1
+        self._loading_session = False
+        self._replay_events = []
         self._messages_model.clear()
         self._conversations_model.set_active(sid)
         self.currentSessionChanged.emit()
@@ -738,6 +760,12 @@ class GemdeskController(QObject):
         title = (meta or {}).get("title") or session_id[:8]
         self._messages_model.clear()
         self._active_assistant_row = -1
+        self._session_gen += 1
+        gen = self._session_gen
+        self._loading_session = True
+        self._replay_events = []
+        self._stream_dirty_row = -1
+        self._stream_flush_timer.stop()
         self._current_session_id = session_id
         self._current_session_title = title
         self._current_cwd = cwd
@@ -749,18 +777,115 @@ class GemdeskController(QObject):
         def worker() -> None:
             try:
                 res = self._acp.session_load(session_id, cwd, timeout=30.0)
-                self._sessionLoadedSignal.emit(res, session_id)
+                self._sessionLoadedSignal.emit(res, f"{gen}\x00{session_id}")
             except AcpError:
                 try:
                     res = self._acp.session_resume(session_id, cwd, timeout=30.0)
-                    self._sessionLoadedSignal.emit(res, session_id)
+                    self._sessionLoadedSignal.emit(res, f"{gen}\x00{session_id}")
                 except AcpError as exc2:
-                    self._toastSignal.emit("Impossible de reprendre", str(exc2))
+                    self._sessionLoadedSignal.emit({"_error": str(exc2)}, f"{gen}\x00{session_id}")
 
         threading.Thread(target=worker, daemon=True, name="gemdesk-load-sess").start()
 
+    def _build_messages_from_replay(self, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Assemble replayed ACP session/update events into clean message dicts in O(N)."""
+        built: list[dict[str, Any]] = []
+        current_assistant: dict[str, Any] | None = None
+        tc_index: dict[str, dict[str, Any]] = {}
+        show_thinking = self._settings.show_thinking_expanded
+
+        def ensure_assistant() -> dict[str, Any]:
+            nonlocal current_assistant, tc_index
+            if current_assistant is None:
+                current_assistant = {
+                    "role": "assistant",
+                    "rawText": "",
+                    "htmlText": "",
+                    "thought": "",
+                    "thoughtExpanded": show_thinking,
+                    "toolCalls": [],
+                    "attachments": [],
+                    "timestamp": "",
+                    "streaming": False,
+                }
+                tc_index = {}
+                built.append(current_assistant)
+            return current_assistant
+
+        for upd in events:
+            kind = str(upd.get("sessionUpdate", ""))
+            if kind == "user_message_chunk":
+                content = upd.get("content") or {}
+                text = str(content.get("text", "")) if isinstance(content, dict) else ""
+                if text:
+                    if built and built[-1]["role"] == "user" and current_assistant is None:
+                        built[-1]["rawText"] += text
+                    else:
+                        current_assistant = None
+                        tc_index = {}
+                        built.append(
+                            {
+                                "role": "user",
+                                "rawText": text,
+                                "htmlText": "",
+                                "thought": "",
+                                "thoughtExpanded": False,
+                                "toolCalls": [],
+                                "attachments": [],
+                                "timestamp": "",
+                                "streaming": False,
+                            }
+                        )
+            elif kind == "agent_message_chunk":
+                content = upd.get("content") or {}
+                text = str(content.get("text", "")) if isinstance(content, dict) else ""
+                if text:
+                    msg = ensure_assistant()
+                    msg["rawText"] += text
+            elif kind == "agent_thought_chunk":
+                content = upd.get("content") or {}
+                text = str(content.get("text", "")) if isinstance(content, dict) else ""
+                if text:
+                    msg = ensure_assistant()
+                    msg["thought"] += text
+            elif kind in ("tool_call", "tool_call_update"):
+                msg = ensure_assistant()
+                tc_id = str(upd.get("toolCallId", ""))
+                existing = tc_index.get(tc_id)
+                updated = update_tool_call_entry(existing, upd)
+                if existing is None:
+                    tc_index[tc_id] = updated
+                    msg["toolCalls"].append(updated)
+
+        # Render Markdown ONCE per assistant message
+        for msg in built:
+            if msg["role"] == "assistant" and msg["rawText"]:
+                msg["htmlText"] = self._render_markdown(msg["rawText"])
+        return built
+
     @Slot(object, str)
-    def _handle_session_loaded(self, res: dict[str, Any], _sid: str) -> None:
+    def _handle_session_loaded(self, res: dict[str, Any], sid_tagged: str) -> None:
+        if "\x00" in sid_tagged:
+            gen_str, sid = sid_tagged.split("\x00", 1)
+            if int(gen_str) != self._session_gen:
+                return
+        else:
+            sid = sid_tagged
+            if sid and sid != self._current_session_id:
+                return
+        events = self._replay_events
+        self._replay_events = []
+        self._loading_session = False
+
+        if res.get("_error"):
+            self._set_status("Erreur de chargement")
+            self.errorToast.emit("Impossible de reprendre", str(res["_error"]))
+            return
+
+        if events:
+            built = self._build_messages_from_replay(events)
+            self._messages_model.replace_all(built)
+        self._active_assistant_row = -1
         self._apply_session_config(res)
         self._set_status("Prêt")
         self.scrollToBottom.emit()
@@ -975,19 +1100,37 @@ class GemdeskController(QObject):
         self.pendingPermissionChanged.emit()
         self._set_status("Annulation…")
 
+    @Slot()
+    def _flush_stream_updates(self) -> None:
+        if self._stream_dirty_row >= 0:
+            row = self._stream_dirty_row
+            self._stream_dirty_row = -1
+            self._messages_model.flush_row_markdown(row)
+        if self._hud_turn_active and self._hud_response_raw:
+            self._hud_response_html = self._render_markdown(self._hud_response_raw)
+            self.hudStateChanged.emit()
+        if self._stream_scroll_pending:
+            self._stream_scroll_pending = False
+            self.scrollToBottom.emit()
+
     @Slot(str, object)
     def _handle_acp_update(self, session_id: str, update: dict[str, Any]) -> None:
+        if session_id and self._current_session_id and session_id != self._current_session_id:
+            return
+
+        # Batch all replayed notifications during session/load (avoids O(N²) QML churn)
+        if self._loading_session:
+            self._replay_events.append(update)
+            return
+
         kind = str(update.get("sessionUpdate", ""))
 
-        # During session/load replay, create rows lazily
-        if kind == "user_message_chunk" and not self._busy and session_id == self._current_session_id:
+        if kind == "user_message_chunk" and not self._busy:
             content = update.get("content") or {}
             text = str(content.get("text", "")) if isinstance(content, dict) else ""
             if text:
+                self._active_assistant_row = -1
                 self._messages_model.append_message("user", text)
-            return
-
-        if session_id and self._current_session_id and session_id != self._current_session_id:
             return
 
         if kind in ("agent_message_chunk", "agent_thought_chunk"):
@@ -1003,17 +1146,19 @@ class GemdeskController(QObject):
             if not text:
                 return
             if kind == "agent_message_chunk":
-                self._messages_model.append_text_chunk(self._active_assistant_row, text)
+                self._messages_model.append_text_chunk(self._active_assistant_row, text, render=False)
+                self._stream_dirty_row = self._active_assistant_row
                 if self._hud_turn_active:
                     self._hud_response_raw += text
-                    self._hud_response_html = self._render_markdown(self._hud_response_raw)
-                    self.hudStateChanged.emit()
             else:
-                self._messages_model.append_thought_chunk(self._active_assistant_row, text)
+                self._messages_model.append_thought_chunk(self._active_assistant_row, text, emit_signal=False)
+                self._stream_dirty_row = self._active_assistant_row
                 if self._hud_turn_active and not self._hud_response_raw:
                     self._hud_status = "Réflexion en cours…"
                     self.hudStateChanged.emit()
-            self.scrollToBottom.emit()
+            self._stream_scroll_pending = True
+            if not self._stream_flush_timer.isActive():
+                self._stream_flush_timer.start()
             return
 
         if kind in ("tool_call", "tool_call_update"):
@@ -1026,7 +1171,9 @@ class GemdeskController(QObject):
                 if self._hud_turn_active:
                     self._hud_status = f"Outil : {title}"
                     self.hudStateChanged.emit()
-            self.scrollToBottom.emit()
+            self._stream_scroll_pending = True
+            if not self._stream_flush_timer.isActive():
+                self._stream_flush_timer.start()
             return
 
         if kind == "current_mode_update":
@@ -1050,6 +1197,8 @@ class GemdeskController(QObject):
 
     @Slot(str, object, str)
     def _handle_prompt_done(self, session_id: str, res: dict[str, Any], error: str) -> None:
+        self._stream_flush_timer.stop()
+        self._flush_stream_updates()
         if self._active_assistant_row >= 0:
             self._messages_model.set_streaming(self._active_assistant_row, False)
             if error:

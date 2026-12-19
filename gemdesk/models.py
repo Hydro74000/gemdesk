@@ -100,6 +100,59 @@ class ConversationsModel(QAbstractListModel):
         self.endResetModel()
 
 
+def update_tool_call_entry(existing: dict[str, Any] | None, tc_update: dict[str, Any]) -> dict[str, Any]:
+    """Create or update a normalized tool-call dictionary with safe size caps."""
+    if existing is None:
+        target: dict[str, Any] = {
+            "id": str(tc_update.get("toolCallId", "")),
+            "title": str(tc_update.get("title") or "Tool")[:240],
+            "kind": str(tc_update.get("kind") or "other"),
+            "status": str(tc_update.get("status") or "pending"),
+            "detail": "",
+            "diff": "",
+        }
+    else:
+        target = existing
+        if tc_update.get("title"):
+            target["title"] = str(tc_update["title"])[:240]
+        if tc_update.get("kind"):
+            target["kind"] = str(tc_update["kind"])
+        if tc_update.get("status"):
+            target["status"] = str(tc_update["status"])
+
+    raw_content = tc_update.get("content") or []
+    if isinstance(raw_content, list) and raw_content:
+        texts: list[str] = []
+        diffs: list[str] = []
+        for block in raw_content:
+            if not isinstance(block, dict):
+                continue
+            btype = block.get("type")
+            if btype == "diff":
+                path = block.get("path", "")
+                old_t = block.get("oldText") or ""
+                new_t = block.get("newText") or ""
+                diffs.append(f"--- {path}\n+++ {path}\n- {old_t[:350]}\n+ {new_t[:350]}")
+            elif btype == "content" and isinstance(block.get("content"), dict):
+                t = block["content"].get("text")
+                if t:
+                    texts.append(str(t))
+            elif block.get("text"):
+                texts.append(str(block["text"]))
+        if texts:
+            target["detail"] = "\n".join(texts)[:1200]
+        if diffs:
+            target["diff"] = "\n\n".join(diffs)[:1600]
+    elif tc_update.get("rawInput"):
+        target["detail"] = str(tc_update["rawInput"])[:1000]
+
+    locations = tc_update.get("locations") or []
+    if locations and not target["detail"]:
+        paths = [str(loc.get("path", "")) for loc in locations if isinstance(loc, dict)]
+        target["detail"] = ", ".join(p for p in paths if p)[:500]
+    return target
+
+
 class MessagesModel(QAbstractListModel):
     RoleRole = Qt.ItemDataRole.UserRole + 1
     RawTextRole = Qt.ItemDataRole.UserRole + 2
@@ -155,6 +208,12 @@ class MessagesModel(QAbstractListModel):
         self._items.clear()
         self.endResetModel()
 
+    def replace_all(self, items: list[dict[str, Any]]) -> None:
+        """Replace all messages in a single model reset (used after batched session/load replay)."""
+        self.beginResetModel()
+        self._items = list(items)
+        self.endResetModel()
+
     def append_message(
         self,
         role: str,
@@ -184,22 +243,32 @@ class MessagesModel(QAbstractListModel):
         self.endInsertRows()
         return row
 
-    def append_text_chunk(self, row: int, chunk: str) -> None:
+    def append_text_chunk(self, row: int, chunk: str, *, render: bool = True) -> None:
         if not (0 <= row < len(self._items)):
             return
         item = self._items[row]
         item["rawText"] = item["rawText"] + chunk
-        item["htmlText"] = self._renderer(item["rawText"])
-        idx = self.index(row, 0)
-        self.dataChanged.emit(idx, idx, [self.RawTextRole, self.HtmlRole])
+        if render:
+            item["htmlText"] = self._renderer(item["rawText"])
+            idx = self.index(row, 0)
+            self.dataChanged.emit(idx, idx, [self.RawTextRole, self.HtmlRole])
 
-    def append_thought_chunk(self, row: int, chunk: str) -> None:
+    def flush_row_markdown(self, row: int) -> None:
+        if not (0 <= row < len(self._items)):
+            return
+        item = self._items[row]
+        item["htmlText"] = self._renderer(item["rawText"]) if item["rawText"] else ""
+        idx = self.index(row, 0)
+        self.dataChanged.emit(idx, idx, [self.RawTextRole, self.HtmlRole, self.ThoughtRole])
+
+    def append_thought_chunk(self, row: int, chunk: str, *, emit_signal: bool = True) -> None:
         if not (0 <= row < len(self._items)):
             return
         item = self._items[row]
         item["thought"] = item["thought"] + chunk
-        idx = self.index(row, 0)
-        self.dataChanged.emit(idx, idx, [self.ThoughtRole])
+        if emit_signal:
+            idx = self.index(row, 0)
+            self.dataChanged.emit(idx, idx, [self.ThoughtRole])
 
     def toggle_thought(self, row: int) -> None:
         if not (0 <= row < len(self._items)):
@@ -214,54 +283,9 @@ class MessagesModel(QAbstractListModel):
         tc_id = str(tc_update.get("toolCallId", ""))
         calls: list[dict[str, Any]] = self._items[row]["toolCalls"]
         target = next((c for c in calls if c["id"] == tc_id), None)
+        updated = update_tool_call_entry(target, tc_update)
         if target is None:
-            target = {
-                "id": tc_id,
-                "title": str(tc_update.get("title") or "Tool"),
-                "kind": str(tc_update.get("kind") or "other"),
-                "status": str(tc_update.get("status") or "pending"),
-                "detail": "",
-                "diff": "",
-            }
-            calls.append(target)
-        else:
-            if tc_update.get("title"):
-                target["title"] = str(tc_update["title"])
-            if tc_update.get("kind"):
-                target["kind"] = str(tc_update["kind"])
-            if tc_update.get("status"):
-                target["status"] = str(tc_update["status"])
-
-        raw_content = tc_update.get("content") or []
-        if isinstance(raw_content, list):
-            texts: list[str] = []
-            diffs: list[str] = []
-            for block in raw_content:
-                if not isinstance(block, dict):
-                    continue
-                btype = block.get("type")
-                if btype == "diff":
-                    path = block.get("path", "")
-                    old_t = block.get("oldText") or ""
-                    new_t = block.get("newText") or ""
-                    diffs.append(f"--- {path}\n+++ {path}\n- {old_t[:400]}\n+ {new_t[:400]}")
-                elif btype == "content" and isinstance(block.get("content"), dict):
-                    t = block["content"].get("text")
-                    if t:
-                        texts.append(str(t))
-                elif block.get("text"):
-                    texts.append(str(block["text"]))
-            if texts:
-                target["detail"] = "\n".join(texts)[:2000]
-            if diffs:
-                target["diff"] = "\n\n".join(diffs)[:2500]
-        elif tc_update.get("rawInput"):
-            target["detail"] = str(tc_update["rawInput"])[:1500]
-
-        locations = tc_update.get("locations") or []
-        if locations and not target["detail"]:
-            paths = [str(loc.get("path", "")) for loc in locations if isinstance(loc, dict)]
-            target["detail"] = ", ".join(p for p in paths if p)
+            calls.append(updated)
 
         idx = self.index(row, 0)
         self.dataChanged.emit(idx, idx, [self.ToolCallsRole])

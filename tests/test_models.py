@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from gemdesk.models import ConversationsModel
+from gemdesk.models import ConversationsModel, update_tool_call_entry
 
 
 class TestConversationsModel(unittest.TestCase):
@@ -26,6 +26,41 @@ class TestConversationsModel(unittest.TestCase):
         self.assertTrue(model.rename_item("c1", "New Title"))
         self.assertEqual(model.raw_items()[0]["title"], "New Title")
         self.assertFalse(model.rename_item("missing", "X"))
+
+    def test_update_tool_call_entry_caps_and_updates(self) -> None:
+        entry = update_tool_call_entry(None, {"toolCallId": "tc1", "title": "x" * 500, "status": "in_progress"})
+        self.assertEqual(len(entry["title"]), 240)
+        entry = update_tool_call_entry(
+            entry,
+            {"toolCallId": "tc1", "status": "completed", "content": [{"type": "text", "text": "A" * 5000}]},
+        )
+        self.assertEqual(entry["status"], "completed")
+        self.assertEqual(len(entry["detail"]), 1200)
+
+    def test_replay_builder_splits_turns_cleanly(self) -> None:
+        import sys
+        from PySide6.QtCore import QCoreApplication
+        from gemdesk.controller import GemdeskController
+
+        _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
+        ctrl = GemdeskController()
+        events = [
+            {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "Q1"}},
+            {"sessionUpdate": "tool_call", "toolCallId": "t1", "title": "ls", "status": "in_progress"},
+            {"sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed"},
+            {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "R1 "}},
+            {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "done"}},
+            {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "Q2"}},
+            {"sessionUpdate": "tool_call", "toolCallId": "t2", "title": "cat", "status": "completed"},
+            {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "R2"}},
+        ]
+        built = ctrl._build_messages_from_replay(events)
+        self.assertEqual([m["role"] for m in built], ["user", "assistant", "user", "assistant"])
+        self.assertEqual(len(built[1]["toolCalls"]), 1)
+        self.assertEqual(built[1]["toolCalls"][0]["status"], "completed")
+        self.assertEqual(built[1]["rawText"], "R1 done")
+        self.assertEqual(len(built[3]["toolCalls"]), 1)
+        self.assertEqual(built[3]["rawText"], "R2")
 
 
 if __name__ == "__main__":
