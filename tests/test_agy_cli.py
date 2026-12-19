@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from gemdesk.agy_cli import parse_conversations_output, parse_models_output, parse_usage_json, run_agy_update
+from gemdesk.agy_cli import parse_auth_status, parse_conversations_output, parse_models_output, parse_usage_json, run_agy_update
 
 
 class TestAgyCli(unittest.TestCase):
@@ -79,6 +79,15 @@ class TestAgyCli(unittest.TestCase):
             self.assertTrue(ok)
             self.assertEqual(seen, ["Checking...", "Already up to date"])
             self.assertIn("Already up to date", out)
+
+    def test_parse_auth_status(self) -> None:
+        ok, email, _ = parse_auth_status("Signed in as alice@example.com (Google OAuth).", 0)
+        self.assertTrue(ok)
+        self.assertEqual(email, "alice@example.com")
+
+        ok2, email2, _ = parse_auth_status("Not signed in.", 1)
+        self.assertFalse(ok2)
+        self.assertEqual(email2, "")
 
 
 if __name__ == "__main__":

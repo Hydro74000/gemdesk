@@ -55,6 +55,10 @@ class GemdeskTray:
         self._quota_action = QAction("Quota : —", menu)
         self._quota_action.setEnabled(False)
         menu.addAction(self._quota_action)
+
+        self._account_action = QAction("Compte : —", menu)
+        self._account_action.setEnabled(False)
+        menu.addAction(self._account_action)
         menu.addSeparator()
 
         act_show = QAction("Ouvrir Gemdesk", menu)
@@ -91,6 +95,15 @@ class GemdeskTray:
         act_update.triggered.connect(self._controller.updateAgy)
         menu.addAction(act_update)
 
+        account_menu = menu.addMenu("Compte Google")
+        act_switch = QAction("Changer de compte…", account_menu)
+        act_switch.triggered.connect(self._controller.switchAccount)
+        account_menu.addAction(act_switch)
+
+        act_logout = QAction("Se déconnecter", account_menu)
+        act_logout.triggered.connect(self._controller.logoutAccount)
+        account_menu.addAction(act_logout)
+
         menu.addSeparator()
 
         act_quit = QAction("Quitter", menu)
@@ -105,8 +118,10 @@ class GemdeskTray:
         controller.connectedChanged.connect(self._sync_status)
         controller.pendingPermissionChanged.connect(self._sync_status)
         controller.usageChanged.connect(self._sync_quota)
+        controller.accountChanged.connect(self._sync_account)
         self._sync_status()
         self._sync_quota()
+        self._sync_account()
 
     def show(self) -> None:
         if QSystemTrayIcon.isSystemTrayAvailable():
@@ -143,3 +158,14 @@ class GemdeskTray:
             self._tray.setToolTip(f"Gemdesk — {self._controller.statusText}\nQuota 5h : {p5}% | Semaine : {pw}%")
         else:
             self._quota_action.setText("Quota : —")
+
+    def _sync_account(self) -> None:
+        c = self._controller
+        if c.accountSwitching:
+            self._account_action.setText("Compte : changement en cours…")
+        elif c.accountEmail:
+            self._account_action.setText(f"Compte : {c.accountEmail}")
+        elif c.accountSignedIn:
+            self._account_action.setText("Compte : connecté")
+        else:
+            self._account_action.setText("Compte : non connecté")

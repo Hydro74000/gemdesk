@@ -169,6 +169,61 @@ Dialog {
             }
         }
 
+        // ── Google Account section (official agy login/logout) ──
+        Rectangle {
+            Layout.fillWidth: true
+            radius: 8
+            color: backend.theme.surfaceAlt
+            border.color: backend.theme.border
+            border.width: 1
+            implicitHeight: accCol.implicitHeight + 14
+
+            ColumnLayout {
+                id: accCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 7
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Text {
+                            Layout.fillWidth: true
+                            text: backend.accountEmail ? ("Compte : " + backend.accountEmail)
+                                 : (backend.accountSignedIn ? "Compte : connecté" : "Compte : non connecté")
+                            color: backend.theme.text
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideMiddle
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            visible: Boolean(backend.accountStatus) && backend.accountSwitching
+                            text: backend.accountStatus
+                            color: backend.theme.textMuted
+                            font.pixelSize: 10
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                    Button {
+                        text: backend.accountSwitching ? "En cours…" : "Changer"
+                        enabled: !backend.accountSwitching
+                        onClicked: backend.switchAccount()
+                    }
+                    Button {
+                        text: "Déconnexion"
+                        enabled: !backend.accountSwitching && backend.accountSignedIn
+                        onClicked: backend.logoutAccount()
+                    }
+                }
+            }
+        }
+
         // ── agy-cli update section ──
         Rectangle {
             Layout.fillWidth: true

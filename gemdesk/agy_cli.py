@@ -285,3 +285,104 @@ def run_agy_update(
     if timed_out[0]:
         return False, (output + "\nDélai dépassé.").strip()
     return code == 0, output or ("Mise à jour terminée." if code == 0 else f"Échec (code {code})")
+
+
+_AUTH_EMAIL_RE = re.compile(r"Signed in as\s+([^\s()]+)", re.IGNORECASE)
+
+
+def parse_auth_status(stdout: str, returncode: int = 0) -> tuple[bool, str, str]:
+    """Parse stdout from `agy login --status`.
+
+    Returns (signed_in, email_or_empty, raw_line).
+    """
+    text = stdout.strip()
+    m = _AUTH_EMAIL_RE.search(text)
+    if returncode == 0 and m:
+        return True, m.group(1), text
+    if returncode == 0 and text:
+        return True, "", text
+    return False, "", text
+
+
+def fetch_auth_status(agy_binary: str = "agy", timeout: float = 10.0) -> tuple[bool, str, str]:
+    try:
+        proc = subprocess.run(
+            [agy_binary, "login", "--status"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, "", str(exc)
+    combined = (proc.stdout + "\n" + proc.stderr).strip()
+    return parse_auth_status(combined, proc.returncode)
+
+
+def logout_agy(agy_binary: str = "agy", timeout: float = 20.0) -> tuple[bool, str]:
+    try:
+        proc = subprocess.run(
+            [agy_binary, "logout"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, str(exc)
+    out = (proc.stdout + "\n" + proc.stderr).strip()
+    return proc.returncode == 0, out or ("Déconnecté." if proc.returncode == 0 else f"Échec (code {proc.returncode})")
+
+
+def login_agy(
+    agy_binary: str = "agy",
+    timeout: float = 180.0,
+    on_line: Any = None,
+) -> tuple[bool, str]:
+    """Run official `agy login` (opens browser OAuth flow) and stream output lines."""
+    lines: list[str] = []
+    try:
+        proc = subprocess.Popen(
+            [agy_binary, "login"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+        )
+    except OSError as exc:
+        return False, str(exc)
+
+    import threading
+
+    timed_out = [False]
+
+    def _kill() -> None:
+        if proc.poll() is None:
+            timed_out[0] = True
+            proc.kill()
+
+    timer = threading.Timer(timeout, _kill)
+    timer.daemon = True
+    timer.start()
+    try:
+        if proc.stdout is not None:
+            for raw in proc.stdout:
+                line = raw.rstrip("\r\n")
+                lines.append(line)
+                if on_line is not None:
+                    on_line(line)
+        code = proc.wait()
+    finally:
+        timer.cancel()
+        if proc.stdout is not None:
+            try:
+                proc.stdout.close()
+            except OSError:
+                pass
+
+    out = "\n".join(lines).strip()
+    if timed_out[0]:
+        return False, (out + "\nDélai de connexion dépassé.").strip()
+    return code == 0, out or ("Connexion réussie." if code == 0 else f"Échec (code {code})")

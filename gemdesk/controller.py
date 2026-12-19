@@ -11,7 +11,17 @@ from typing import Any
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 
 from .acp_client import AcpClient, AcpError
-from .agy_cli import UsageReport, delete_conversation, fetch_models, fetch_usage, fetch_version, run_agy_update
+from .agy_cli import (
+    UsageReport,
+    delete_conversation,
+    fetch_auth_status,
+    fetch_models,
+    fetch_usage,
+    fetch_version,
+    login_agy,
+    logout_agy,
+    run_agy_update,
+)
 from .config import Settings, add_recent_project, load_kde_palette, load_settings, save_settings
 from .desktop_helpers import (
     VoiceRecorder,
@@ -46,6 +56,9 @@ class GemdeskController(QObject):
     _agyUpdateLineSignal = Signal(str)
     _agyUpdateDoneSignal = Signal(bool, str)
     _integrationsDoneSignal = Signal(bool, str)
+    _accountUpdatedSignal = Signal(bool, str, str)
+    _accountLineSignal = Signal(str)
+    _accountSwitchDoneSignal = Signal(bool, str, str)
 
     # Public QML property signals
     busyChanged = Signal()
@@ -72,6 +85,7 @@ class GemdeskController(QObject):
     agyVersionChanged = Signal()
     agyUpdateChanged = Signal()
     integrationsChanged = Signal()
+    accountChanged = Signal()
     tierNameChanged = Signal()
     errorToast = Signal(str, str)
 
@@ -85,6 +99,10 @@ class GemdeskController(QObject):
         self._agy_update_log = ""
         self._integrations_status = check_integrations_status()
         self._integrations_installing = False
+        self._account_signed_in = False
+        self._account_email = ""
+        self._account_switching = False
+        self._account_status = ""
         self._tier_name = ""
 
         self._connected = False
@@ -162,6 +180,9 @@ class GemdeskController(QObject):
         self._agyUpdateLineSignal.connect(self._handle_agy_update_line)
         self._agyUpdateDoneSignal.connect(self._handle_agy_update_done)
         self._integrationsDoneSignal.connect(self._handle_integrations_done)
+        self._accountUpdatedSignal.connect(self._handle_account_updated)
+        self._accountLineSignal.connect(self._handle_account_line)
+        self._accountSwitchDoneSignal.connect(self._handle_account_switch_done)
 
         # Periodic usage refresh timer
         self._usage_timer = QTimer(self)
@@ -197,6 +218,7 @@ class GemdeskController(QObject):
     def start(self) -> None:
         self._connect_acp_async()
         self.refreshUsage()
+        self.refreshAccount()
         self._fetch_version_and_models_async()
 
     def shutdown(self) -> None:
@@ -427,6 +449,22 @@ class GemdeskController(QObject):
     @Property(bool, notify=integrationsChanged)
     def shouldPromptInstall(self) -> bool:
         return (not self.integrationsInstalled) and (not self._settings.install_prompt_dismissed)
+
+    @Property(bool, notify=accountChanged)
+    def accountSignedIn(self) -> bool:
+        return self._account_signed_in
+
+    @Property(str, notify=accountChanged)
+    def accountEmail(self) -> str:
+        return self._account_email
+
+    @Property(bool, notify=accountChanged)
+    def accountSwitching(self) -> bool:
+        return self._account_switching
+
+    @Property(str, notify=accountChanged)
+    def accountStatus(self) -> str:
+        return self._account_status
 
     @Property(str, notify=tierNameChanged)
     def tierName(self) -> str:
@@ -1229,6 +1267,99 @@ class GemdeskController(QObject):
         else:
             self.errorToast.emit("Installation incomplète", msg[:200])
         self.integrationsChanged.emit()
+
+    # ── Account switching (official agy login/logout) ─────────────────────
+
+    @Slot()
+    def refreshAccount(self) -> None:
+        agy_bin = self._settings.agy_binary
+
+        def worker() -> None:
+            ok, email, raw = fetch_auth_status(agy_bin)
+            self._accountUpdatedSignal.emit(ok, email, raw)
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-auth-status").start()
+
+    @Slot(bool, str, str)
+    def _handle_account_updated(self, signed_in: bool, email: str, raw: str) -> None:
+        self._account_signed_in = signed_in
+        self._account_email = email
+        if not self._account_switching:
+            self._account_status = f"Connecté : {email}" if email else ("Connecté" if signed_in else "Non connecté")
+        self.accountChanged.emit()
+
+    @Slot()
+    def switchAccount(self) -> None:
+        if self._account_switching:
+            return
+        if self._busy:
+            self.cancelPrompt()
+        self._account_switching = True
+        self._account_status = "Déconnexion du compte actuel…"
+        self.accountChanged.emit()
+        self._set_status("Changement de compte…")
+
+        agy_bin = self._settings.agy_binary
+
+        def worker() -> None:
+            logout_agy(agy_bin)
+            self._accountUpdatedSignal.emit(False, "", "Connexion en cours…")
+            ok, out = login_agy(
+                agy_bin,
+                timeout=180.0,
+                on_line=lambda line: self._accountLineSignal.emit(line),
+            )
+            signed_in, email, _raw = fetch_auth_status(agy_bin)
+            self._accountSwitchDoneSignal.emit(ok and signed_in, email, out)
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-switch-account").start()
+
+    @Slot(str)
+    def _handle_account_line(self, line: str) -> None:
+        clean = line.strip()
+        if clean:
+            self._account_status = clean[:160]
+            self.accountChanged.emit()
+
+    @Slot()
+    def logoutAccount(self) -> None:
+        if self._account_switching:
+            return
+        if self._busy:
+            self.cancelPrompt()
+        self._account_switching = True
+        self._account_status = "Déconnexion…"
+        self.accountChanged.emit()
+        agy_bin = self._settings.agy_binary
+
+        def worker() -> None:
+            ok, out = logout_agy(agy_bin)
+            self._accountSwitchDoneSignal.emit(False, "", "Déconnecté." if ok else out)
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-logout").start()
+
+    @Slot(bool, str, str)
+    def _handle_account_switch_done(self, ok: bool, email: str, out: str) -> None:
+        self._account_switching = False
+        self._account_signed_in = ok
+        self._account_email = email
+        if ok:
+            self._account_status = f"Connecté : {email}" if email else "Connecté"
+            self.accountChanged.emit()
+            self.errorToast.emit("Compte mis à jour", self._account_status)
+            self._tier_name = ""
+            self.tierNameChanged.emit()
+            self.reconnect()
+            self.refreshUsage()
+            self._fetch_version_and_models_async()
+        else:
+            self._account_status = out[:160] or "Non connecté"
+            self.accountChanged.emit()
+            self._acp.stop()
+            self._connected = False
+            self.connectedChanged.emit()
+            self._set_status("Non connecté")
+            self.errorToast.emit("Compte Google", self._account_status)
 
     # ── Usage & Models ────────────────────────────────────────────────────
 

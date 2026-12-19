@@ -249,9 +249,29 @@ ApplicationWindow {
                             font.weight: Font.Bold
                         }
                         Text {
-                            text: backend.tierName || "agy-cli ACP"
+                            Layout.fillWidth: true
+                            text: backend.accountEmail || backend.tierName || "agy-cli ACP"
                             color: backend.theme.textMuted
                             font.pixelSize: 10
+                            elide: Text.ElideMiddle
+                        }
+                    }
+
+                    ToolButton {
+                        implicitWidth: 28
+                        implicitHeight: 28
+                        text: "⇄"
+                        enabled: !backend.accountSwitching
+                        ToolTip.visible: hovered
+                        ToolTip.text: backend.accountEmail
+                            ? ("Changer de compte (" + backend.accountEmail + ")")
+                            : "Se connecter / changer de compte Google"
+                        onClicked: backend.switchAccount()
+                        contentItem: Text {
+                            text: parent.text
+                            color: backend.theme.textMuted
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
                         }
                     }
 
