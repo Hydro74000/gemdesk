@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEFAULT_VERSION="$(sed -n 's/^__version__ = "\([^"]*\)"/\1/p' "$ROOT_DIR/gemdesk/__init__.py")"
 VERSION="${VERSION:-${DEFAULT_VERSION:-0.1.1}}"
-CHANNEL="${CHANNEL:-stable}"   # stable | prerelease
+CHANNEL="${CHANNEL:-stable}"   # stable | unstable
 ARCH="${ARCH:-x86_64}"
 BUILD_DATE="$(date -u +%Y-%m-%d)"
 
@@ -12,11 +12,11 @@ case "$CHANNEL" in
   stable)
     UPDATE_TAG="latest"
     ;;
-  prerelease)
+  unstable)
     UPDATE_TAG="latest-pre"
     ;;
   *)
-    echo "Canal invalide : '$CHANNEL' (attendu: stable ou prerelease)" >&2
+    echo "Canal invalide : '$CHANNEL' (attendu: stable ou unstable)" >&2
     exit 1
     ;;
 esac

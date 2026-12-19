@@ -72,12 +72,12 @@ L'AppImage embarque les métadonnées **AppStream** (`org.gemdesk.metainfo.xml`)
 |---|---|---|---|---|
 | Branche `main` | `stable` | `Gemdesk-<ver>-stable-x86_64.AppImage` + `.zsync` + `.sha256` | Release roulante `stable` (**latest**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest\|Gemdesk-*-stable-x86_64.AppImage.zsync` |
 | Tag `vX.Y.Z` | `stable` | `Gemdesk-X.Y.Z-stable-x86_64.AppImage` + `.zsync` + `.sha256` | Release `vX.Y.Z` (**latest**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest\|Gemdesk-*-stable-x86_64.AppImage.zsync` |
-| Branches `dev`, `next`, `beta`, `nightly` | `prerelease` | `Gemdesk-<ver>-prerelease-x86_64.AppImage` + `.zsync` + `.sha256` | Release roulante `prerelease` (**pre-release**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest-pre\|Gemdesk-*-prerelease-x86_64.AppImage.zsync` |
-| Tag `vX.Y.Z-alpha/beta/rc.*` | `prerelease` | `Gemdesk-X.Y.Z-...-prerelease-x86_64.AppImage` + `.zsync` + `.sha256` | Release `vX.Y.Z-...` (**pre-release**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest-pre\|Gemdesk-*-prerelease-x86_64.AppImage.zsync` |
+| Branches `devel`, `dev`, `next`, `beta`, `nightly` | `unstable` | `Gemdesk-<ver>-unstable-x86_64.AppImage` + `.zsync` + `.sha256` | Release roulante `unstable` (**pre-release**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest-pre\|Gemdesk-*-unstable-x86_64.AppImage.zsync` |
+| Tag `vX.Y.Z-alpha/beta/rc.*` | `unstable` | `Gemdesk-X.Y.Z-...-unstable-x86_64.AppImage` + `.zsync` + `.sha256` | Release `vX.Y.Z-...` (**pre-release**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest-pre\|Gemdesk-*-unstable-x86_64.AppImage.zsync` |
 
 **URLs manuelles Gear Lever (si besoin) :**
 - **Stable** : `https://github.com/Hydro74000/gemdesk/releases/download/stable/Gemdesk-*-stable-x86_64.AppImage`
-- **Pre-release** : `https://github.com/Hydro74000/gemdesk/releases/download/prerelease/Gemdesk-*-prerelease-x86_64.AppImage`
+- **Unstable** : `https://github.com/Hydro74000/gemdesk/releases/download/unstable/Gemdesk-*-unstable-x86_64.AppImage`
 
 ## Tests
 

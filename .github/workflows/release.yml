@@ -22,7 +22,7 @@ on:
         type: choice
         options:
           - stable
-          - prerelease
+          - unstable
         default: stable
       publish_release:
         description: "Publier / mettre à jour la GitHub Release"
@@ -61,10 +61,10 @@ jobs:
             VER="${REF_NAME#v}"
             TAG="${REF_NAME}"
             if [[ "$VER" == *-* ]]; then
-              CHANNEL="prerelease"
+              CHANNEL="unstable"
               IS_PRE="true"
               MAKE_LATEST="false"
-              RELEASE_TITLE="Gemdesk ${TAG} (pre-release)"
+              RELEASE_TITLE="Gemdesk ${TAG} (unstable)"
               CLEAN_ROLLING="false"
             else
               CHANNEL="stable"
@@ -78,17 +78,17 @@ jobs:
             CHANNEL="${{ inputs.channel || 'stable' }}"
             VER="${{ inputs.version }}"
             if [ -z "$VER" ]; then
-              if [ "$CHANNEL" = "prerelease" ]; then
-                VER="${BASE_VER}-pre.${SHORT_SHA}"
+              if [ "$CHANNEL" = "unstable" ]; then
+                VER="${BASE_VER}-unstable.${SHORT_SHA}"
               else
                 VER="${BASE_VER}"
               fi
             fi
-            if [ "$CHANNEL" = "prerelease" ]; then
-              TAG="prerelease"
+            if [ "$CHANNEL" = "unstable" ]; then
+              TAG="unstable"
               IS_PRE="true"
               MAKE_LATEST="false"
-              RELEASE_TITLE="Gemdesk Pre-release (${VER})"
+              RELEASE_TITLE="Gemdesk Unstable (${VER})"
               CLEAN_ROLLING="true"
             else
               TAG="stable"
@@ -109,13 +109,13 @@ jobs:
             CLEAN_ROLLING="true"
             PUB="true"
           else
-            # dev / next / beta / nightly branches => rolling pre-release
+            # devel / dev / next / beta / nightly branches => rolling unstable release
             VER="${BASE_VER}-${REF_NAME}.${SHORT_SHA}"
-            CHANNEL="prerelease"
-            TAG="prerelease"
+            CHANNEL="unstable"
+            TAG="unstable"
             IS_PRE="true"
             MAKE_LATEST="false"
-            RELEASE_TITLE="Gemdesk Pre-release (${REF_NAME} · ${VER})"
+            RELEASE_TITLE="Gemdesk Unstable (${REF_NAME} · ${VER})"
             CLEAN_ROLLING="true"
             PUB="true"
           fi
