@@ -43,10 +43,10 @@ def project_root() -> Path:
 
 
 def clean_subprocess_env() -> dict[str, str]:
-    """Return an environment stripped of PyInstaller's bundled LD_LIBRARY_PATH.
+    """Return an environment stripped of PyInstaller's bundled Qt/library paths.
 
-    Prevents child processes (`agy`, `git`, `spectacle`, `pw-record`) launched
-    from the AppImage from loading mismatched bundled libs like libpcre2.
+    Prevents child processes (`agy`, `git`, `spectacle`, `pw-record`, `wl-paste`)
+    launched from the AppImage from loading mismatched bundled Qt 6.12 / libpcre2 libs.
     """
     env = os.environ.copy()
     orig = env.get("LD_LIBRARY_PATH_ORIG")
@@ -60,6 +60,21 @@ def clean_subprocess_env() -> dict[str, str]:
                 env["LD_LIBRARY_PATH"] = ":".join(kept)
             else:
                 env.pop("LD_LIBRARY_PATH", None)
+    for var in (
+        "QT_PLUGIN_PATH",
+        "QT_QPA_PLATFORM_PLUGIN_PATH",
+        "QML_IMPORT_PATH",
+        "QML2_IMPORT_PATH",
+        "PYTHONHOME",
+        "PYTHONPATH",
+    ):
+        val = env.get(var, "")
+        if val and ("_internal" in val or "/tmp/.mount_" in val):
+            kept = [p for p in val.split(":") if p and "_internal" not in p and "/tmp/.mount_" not in p]
+            if kept:
+                env[var] = ":".join(kept)
+            else:
+                env.pop(var, None)
     return env
 
 

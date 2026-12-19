@@ -10,6 +10,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from .config import clean_subprocess_env
+
 
 TEXT_MAX_BYTES = 256 * 1024
 IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
@@ -37,6 +39,7 @@ def notify(title: str, body: str, *, icon: str = "org.gemdesk", urgency: str = "
             ],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
+            env=clean_subprocess_env(),
         )
     except OSError:
         pass
@@ -45,7 +48,14 @@ def notify(title: str, body: str, *, icon: str = "org.gemdesk", urgency: str = "
 def copy_to_clipboard(text: str) -> bool:
     if command_exists("wl-copy"):
         try:
-            proc = subprocess.run(["wl-copy"], input=text, text=True, timeout=5, check=False)
+            proc = subprocess.run(
+                ["wl-copy"],
+                input=text,
+                text=True,
+                timeout=5,
+                check=False,
+                env=clean_subprocess_env(),
+            )
             return proc.returncode == 0
         except (OSError, subprocess.TimeoutExpired):
             return False
@@ -61,6 +71,7 @@ def read_clipboard() -> dict[str, Any]:
     """
     if not command_exists("wl-paste"):
         return {"kind": "empty", "error": "wl-paste not installed"}
+    env = clean_subprocess_env()
     try:
         types_proc = subprocess.run(
             ["wl-paste", "--list-types"],
@@ -68,6 +79,7 @@ def read_clipboard() -> dict[str, Any]:
             text=True,
             timeout=3,
             check=False,
+            env=env,
         )
         types = {line.strip() for line in types_proc.stdout.splitlines() if line.strip()}
     except (OSError, subprocess.TimeoutExpired):
@@ -81,6 +93,7 @@ def read_clipboard() -> dict[str, Any]:
                     capture_output=True,
                     timeout=5,
                     check=False,
+                    env=env,
                 )
                 if proc.returncode == 0 and proc.stdout:
                     ext = img_mime.split("/", 1)[1]
@@ -98,6 +111,7 @@ def read_clipboard() -> dict[str, Any]:
             text=True,
             timeout=3,
             check=False,
+            env=env,
         )
         if proc.returncode == 0 and proc.stdout.strip():
             return {"kind": "text", "text": proc.stdout}
@@ -119,16 +133,24 @@ def capture_screenshot(mode: str = "region") -> tuple[str | None, str]:
     fd = tempfile.NamedTemporaryFile(prefix="gemdesk-shot-", suffix=".png", delete=False)
     out_path = Path(fd.name)
     fd.close()
+    # Unlink before calling Spectacle and use `-i` (--new-instance) so KDE Spectacle 6.x
+    # runs as an isolated blocking instance and writes the PNG reliably without D-Bus
+    # early-return or pre-existing 0-byte file issues.
+    out_path.unlink(missing_ok=True)
     try:
         proc = subprocess.run(
-            ["spectacle", "-b", "-n", flag, "-o", str(out_path)],
+            ["spectacle", "-i", "-b", "-n", flag, "-o", str(out_path)],
             capture_output=True,
             text=True,
             timeout=120,
             check=False,
+            env=clean_subprocess_env(),
         )
         if proc.returncode != 0 or not out_path.exists() or out_path.stat().st_size == 0:
             out_path.unlink(missing_ok=True)
+            err_line = (proc.stderr or "").strip().splitlines()
+            if proc.returncode != 0 and err_line:
+                return None, f"Capture échouée : {err_line[-1][:140]}"
             return None, "Capture annulée"
         return str(out_path), ""
     except subprocess.TimeoutExpired:
@@ -173,7 +195,12 @@ class VoiceRecorder:
         else:
             cmd = [backend, "-r", str(self.sample_rate), "-c", "1", "-f", "S16_LE", "-t", "wav", str(self._output_path)]
         try:
-            self._proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self._proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=clean_subprocess_env(),
+            )
             return True, ""
         except OSError as exc:
             self._output_path.unlink(missing_ok=True)

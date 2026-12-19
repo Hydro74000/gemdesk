@@ -223,11 +223,14 @@ Item {
                     spacing: 6
 
                     RowLayout {
+                        id: thoughtHeader
                         Layout.fillWidth: true
                         spacing: 6
 
                         Rectangle {
                             visible: root.streaming && !root.htmlText
+                            Layout.alignment: Qt.AlignTop
+                            Layout.topMargin: 4
                             width: 6
                             height: 6
                             radius: 3
@@ -235,6 +238,7 @@ Item {
                         }
 
                         Text {
+                            Layout.alignment: Qt.AlignTop
                             text: (root.thoughtExpanded ? "▾ " : "▸ ") + "Raisonnement"
                             color: (root.streaming && !root.htmlText) ? backend.theme.accent : backend.theme.textMuted
                             font.pixelSize: 11
@@ -243,13 +247,13 @@ Item {
 
                         Text {
                             Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignTop
                             visible: !root.thoughtExpanded && Boolean(root.latestThoughtLine)
                             text: "· " + root.latestThoughtLine
                             color: (root.streaming && !root.htmlText) ? backend.theme.text : backend.theme.textMuted
                             font.pixelSize: 11
                             font.italic: true
-                            maximumLineCount: 1
-                            elide: Text.ElideRight
+                            wrapMode: Text.Wrap
                         }
 
                         Item {
@@ -258,6 +262,7 @@ Item {
                         }
 
                         Text {
+                            Layout.alignment: Qt.AlignTop
                             text: root.thoughtExpanded ? "Masquer" : "Déplier"
                             color: backend.theme.textMuted
                             font.pixelSize: 10
@@ -278,7 +283,7 @@ Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    height: 28
+                    height: Math.max(28, thoughtHeader.implicitHeight + 12)
                     cursorShape: Qt.PointingHandCursor
                     onClicked: backend.toggleThought(root.index)
                 }
