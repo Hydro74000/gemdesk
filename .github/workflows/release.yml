@@ -99,24 +99,26 @@ jobs:
             fi
             PUB="${{ inputs.publish_release || 'true' }}"
           elif [[ "$REF" == "refs/heads/main" ]]; then
-            # main branch => rolling stable release marked as latest
+            # main branch => stable versioned release marked as latest (like muxiveo)
             VER="${BASE_VER}"
             CHANNEL="stable"
-            TAG="stable"
+            TAG="v${BASE_VER}"
             IS_PRE="false"
             MAKE_LATEST="true"
-            RELEASE_TITLE="Gemdesk Stable (${VER})"
-            CLEAN_ROLLING="true"
+            RELEASE_TITLE="Gemdesk v${VER}"
+            CLEAN_ROLLING="false"
             PUB="true"
           else
-            # devel / dev / next / beta / nightly branches => rolling unstable release
-            VER="${BASE_VER}-${REF_NAME}.${SHORT_SHA}"
+            # devel / dev / next / beta / nightly branches => fresh versioned pre-release tag
+            # (guarantees top position in GitHub /releases for Gear Lever & latest-pre zsync)
+            DATE_ID="$(TZ=UTC0 git log -1 --format=%cd --date=format-local:%Y%m%d)"
+            VER="${BASE_VER}-unstable.${DATE_ID}.${GITHUB_RUN_NUMBER}.${SHORT_SHA}"
             CHANNEL="unstable"
-            TAG="unstable"
+            TAG="v${VER}"
             IS_PRE="true"
             MAKE_LATEST="false"
-            RELEASE_TITLE="Gemdesk Unstable (${REF_NAME} · ${VER})"
-            CLEAN_ROLLING="true"
+            RELEASE_TITLE="Unstable v${VER}"
+            CLEAN_ROLLING="false"
             PUB="true"
           fi
 

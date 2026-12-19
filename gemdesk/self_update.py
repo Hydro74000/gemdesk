@@ -142,7 +142,7 @@ def parse_github_release(data: dict, channel: str) -> ReleaseInfo | None:
 def fetch_latest_release(channel: str = "stable", repo: str = DEFAULT_REPO, timeout: float = 15.0) -> tuple[ReleaseInfo | None, str]:
     """Query GitHub Releases API for the target channel ('stable' or 'unstable')."""
     if channel == "unstable":
-        url = f"https://api.github.com/repos/{repo}/releases/tags/unstable"
+        url = f"https://api.github.com/repos/{repo}/releases?per_page=20"
     else:
         url = f"https://api.github.com/repos/{repo}/releases/latest"
 
@@ -152,13 +152,24 @@ def fetch_latest_release(channel: str = "stable", repo: str = DEFAULT_REPO, time
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+            payload = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         return None, f"HTTP {exc.code} ({exc.reason})"
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
         return None, str(exc)
 
-    info = parse_github_release(data, channel)
+    if channel == "unstable":
+        if not isinstance(payload, list):
+            return None, "Réponse GitHub Releases inattendue."
+        candidates = [r for r in payload if isinstance(r, dict) and r.get("prerelease") and not r.get("draft")]
+        candidates.sort(key=lambda r: str(r.get("published_at") or r.get("created_at") or ""), reverse=True)
+        for data in candidates:
+            info = parse_github_release(data, channel)
+            if info is not None:
+                return info, ""
+        return None, "Aucune pre-release AppImage trouvée."
+
+    info = parse_github_release(payload, channel)
     if info is None:
         return None, f"Aucun asset AppImage trouvé pour le canal {channel}."
     return info, ""

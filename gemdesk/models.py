@@ -53,7 +53,13 @@ class ConversationsModel(QAbstractListModel):
         return list(self._all)
 
     def set_items(self, items: list[dict[str, Any]]) -> None:
-        self._all = list(items)
+        # Sort strictly by ISO-8601 updatedAt descending because `agy acp` session/list
+        # does not guarantee global chronological ordering across workspaces.
+        self._all = sorted(
+            items,
+            key=lambda x: str(x.get("updatedAt") or ""),
+            reverse=True,
+        )
         self._apply_filter()
 
     def set_filter(self, query: str) -> None:

@@ -70,14 +70,12 @@ L'AppImage embarque les métadonnées **AppStream** (`org.gemdesk.metainfo.xml`)
 
 | Déclencheur | Canal GitHub | Fichiers publiés | Statut GitHub | Update info embarquée |
 |---|---|---|---|---|
-| Branche `main` | `stable` | `Gemdesk-<ver>-x86_64.AppImage` + `.zsync` + `.sha256` | Release roulante `stable` (**latest**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest\|Gemdesk-*-x86_64.AppImage.zsync` |
-| Tag `vX.Y.Z` | `stable` | `Gemdesk-X.Y.Z-x86_64.AppImage` + `.zsync` + `.sha256` | Release `vX.Y.Z` (**latest**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest\|Gemdesk-*-x86_64.AppImage.zsync` |
-| Branches `devel`, `dev`, `next`, `beta`, `nightly` | `unstable` | `Gemdesk-<ver>-x86_64.AppImage` + `.zsync` + `.sha256` | Release roulante `unstable` (**pre-release**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest-pre\|Gemdesk-*-x86_64.AppImage.zsync` |
-| Tag `vX.Y.Z-alpha/beta/rc.*` | `unstable` | `Gemdesk-X.Y.Z-...-x86_64.AppImage` + `.zsync` + `.sha256` | Release `vX.Y.Z-...` (**pre-release**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest-pre\|Gemdesk-*-x86_64.AppImage.zsync` |
+| Branche `main` | `stable` | `Gemdesk-X.Y.Z-x86_64.AppImage` + `.zsync` + `.sha256` | Tag `vX.Y.Z` (**latest**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest\|Gemdesk-*-x86_64.AppImage.zsync` |
+| Tag `vX.Y.Z` | `stable` | `Gemdesk-X.Y.Z-x86_64.AppImage` + `.zsync` + `.sha256` | Tag `vX.Y.Z` (**latest**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest\|Gemdesk-*-x86_64.AppImage.zsync` |
+| Branches `devel`, `dev`, `next`, `beta`, `nightly` | `unstable` | `Gemdesk-<ver>-x86_64.AppImage` + `.zsync` + `.sha256` | Tag `vX.Y.Z-unstable.<date>.<run>.<sha>` (**pre-release**, toujours en tête de liste) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest-pre\|Gemdesk-*-x86_64.AppImage.zsync` |
+| Tag `vX.Y.Z-alpha/beta/rc.*` | `unstable` | `Gemdesk-X.Y.Z-...-x86_64.AppImage` + `.zsync` + `.sha256` | Tag `vX.Y.Z-...` (**pre-release**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest-pre\|Gemdesk-*-x86_64.AppImage.zsync` |
 
 **Pattern de fichier unique Gear Lever (commun à tous les canaux) :** `Gemdesk-*-x86_64.AppImage`
-- **Stable (`latest`)** : `https://github.com/Hydro74000/gemdesk/releases/download/stable/Gemdesk-*-x86_64.AppImage`
-- **Unstable (`pre-release`)** : `https://github.com/Hydro74000/gemdesk/releases/download/unstable/Gemdesk-*-x86_64.AppImage`
 
 ## Tests
 
