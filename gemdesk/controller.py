@@ -47,7 +47,13 @@ from .self_update import (
     is_release_update_available,
     spawn_replacement_process,
 )
-from .models import ConversationsModel, MessagesModel, update_tool_call_entry
+from .models import (
+    ConversationsModel,
+    MessagesModel,
+    extract_plan_steps,
+    is_update_steps_call,
+    update_tool_call_entry,
+)
 
 
 class GemdeskController(QObject):
@@ -804,6 +810,7 @@ class GemdeskController(QObject):
                     "thought": "",
                     "thoughtExpanded": show_thinking,
                     "toolCalls": [],
+                    "planSteps": [],
                     "attachments": [],
                     "timestamp": "",
                     "streaming": False,
@@ -831,6 +838,7 @@ class GemdeskController(QObject):
                                 "thought": "",
                                 "thoughtExpanded": False,
                                 "toolCalls": [],
+                                "planSteps": [],
                                 "attachments": [],
                                 "timestamp": "",
                                 "streaming": False,
@@ -848,7 +856,14 @@ class GemdeskController(QObject):
                 if text:
                     msg = ensure_assistant()
                     msg["thought"] += text
-            elif kind in ("tool_call", "tool_call_update"):
+            elif kind in ("tool_call", "tool_call_update", "plan"):
+                steps = extract_plan_steps(upd)
+                if steps is not None:
+                    msg = ensure_assistant()
+                    msg["planSteps"] = steps
+                    continue
+                if kind == "plan" or is_update_steps_call(upd):
+                    continue
                 msg = ensure_assistant()
                 tc_id = str(upd.get("toolCallId", ""))
                 existing = tc_index.get(tc_id)
@@ -1161,15 +1176,34 @@ class GemdeskController(QObject):
                 self._stream_flush_timer.start()
             return
 
-        if kind in ("tool_call", "tool_call_update"):
+        if kind in ("tool_call", "tool_call_update", "plan"):
+            steps = extract_plan_steps(update)
+            if steps is not None:
+                if self._active_assistant_row < 0:
+                    self._active_assistant_row = self._messages_model.append_message("assistant", "", streaming=True)
+                self._active_plan = steps
+                self._messages_model.set_plan_steps(self._active_assistant_row, steps)
+                in_prog = next((s["title"] for s in steps if s.get("status") == "in_progress"), "")
+                if in_prog:
+                    self._set_status(in_prog)
+                    if self._hud_turn_active:
+                        self._hud_status = in_prog
+                        self.hudStateChanged.emit()
+                self._stream_scroll_pending = True
+                if not self._stream_flush_timer.isActive():
+                    self._stream_flush_timer.start()
+                return
+            if kind == "plan" or is_update_steps_call(update):
+                return
             if self._active_assistant_row < 0:
                 self._active_assistant_row = self._messages_model.append_message("assistant", "", streaming=True)
             self._messages_model.upsert_tool_call(self._active_assistant_row, update)
             title = str(update.get("title") or "")
             if title:
-                self._set_status(f"Outil : {title}")
+                first_line = title.splitlines()[0][:80]
+                self._set_status(f"Outil : {first_line}")
                 if self._hud_turn_active:
-                    self._hud_status = f"Outil : {title}"
+                    self._hud_status = f"Outil : {first_line}"
                     self.hudStateChanged.emit()
             self._stream_scroll_pending = True
             if not self._stream_flush_timer.isActive():

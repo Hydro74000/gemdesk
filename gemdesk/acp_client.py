@@ -78,7 +78,9 @@ class AcpClient:
             cmd.append("--sandbox")
         cmd.extend(self.extra_args)
 
-        env = os.environ.copy()
+        from .config import clean_subprocess_env
+
+        env = clean_subprocess_env()
         self._proc = subprocess.Popen(
             cmd,
             stdin=subprocess.PIPE,

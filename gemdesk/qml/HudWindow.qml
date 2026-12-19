@@ -297,43 +297,73 @@ Window {
                 }
 
                 ToolButton {
-                    text: "📸"
+                    implicitWidth: 32
+                    implicitHeight: 30
                     ToolTip.visible: hovered
                     ToolTip.text: "Capture région"
                     onClicked: backend.captureScreenshot("region", "hud")
+                    contentItem: Item {
+                        IconGlyph { anchors.centerIn: parent; name: "camera"; size: 16; color: backend.theme.text }
+                    }
                 }
                 ToolButton {
-                    text: "📋"
+                    implicitWidth: 32
+                    implicitHeight: 30
                     ToolTip.visible: hovered
                     ToolTip.text: "Joindre presse-papiers"
                     onClicked: backend.attachClipboard("hud")
+                    contentItem: Item {
+                        IconGlyph { anchors.centerIn: parent; name: "clipboard"; size: 16; color: backend.theme.text }
+                    }
                 }
                 ToolButton {
-                    text: backend.isRecording && backend.recordingTarget === "hud" ? "⏹" : "🎙"
+                    implicitWidth: 32
+                    implicitHeight: 30
+                    readonly property bool recActive: backend.isRecording && backend.recordingTarget === "hud"
                     ToolTip.visible: hovered
                     ToolTip.text: "Dictée vocale"
                     onClicked: backend.toggleVoiceRecording("hud")
+                    contentItem: Item {
+                        IconGlyph {
+                            anchors.centerIn: parent
+                            name: parent.parent.recActive ? "stop" : "mic"
+                            size: 16
+                            color: parent.parent.recActive ? backend.theme.danger : backend.theme.text
+                        }
+                    }
                 }
                 ToolButton {
                     visible: !backend.hudExpanded
-                    text: "+"
+                    implicitWidth: 30
+                    implicitHeight: 30
                     ToolTip.visible: hovered
                     ToolTip.text: "Nouvelle conversation"
                     onClicked: backend.openHudNewConversation()
+                    contentItem: Item {
+                        IconGlyph { anchors.centerIn: parent; name: "plus"; size: 16; color: backend.theme.text }
+                    }
                 }
                 ToolButton {
                     visible: !backend.hudExpanded
-                    text: "⤢"
+                    implicitWidth: 30
+                    implicitHeight: 30
                     ToolTip.visible: hovered
                     ToolTip.text: "Ouvrir en discussion flottante complète"
                     onClicked: backend.setHudExpanded(true)
+                    contentItem: Item {
+                        IconGlyph { anchors.centerIn: parent; name: "maximize"; size: 15; color: backend.theme.text }
+                    }
                 }
                 ToolButton {
                     visible: !backend.hudExpanded
-                    text: "↗"
+                    implicitWidth: 30
+                    implicitHeight: 30
                     ToolTip.visible: hovered
                     ToolTip.text: "Basculer en fenêtre complète"
                     onClicked: backend.promoteHudToMain()
+                    contentItem: Item {
+                        IconGlyph { anchors.centerIn: parent; name: "float"; size: 15; color: backend.theme.accent }
+                    }
                 }
             }
         }

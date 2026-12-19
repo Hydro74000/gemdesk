@@ -42,6 +42,27 @@ def project_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def clean_subprocess_env() -> dict[str, str]:
+    """Return an environment stripped of PyInstaller's bundled LD_LIBRARY_PATH.
+
+    Prevents child processes (`agy`, `git`, `spectacle`, `pw-record`) launched
+    from the AppImage from loading mismatched bundled libs like libpcre2.
+    """
+    env = os.environ.copy()
+    orig = env.get("LD_LIBRARY_PATH_ORIG")
+    if orig is not None:
+        env["LD_LIBRARY_PATH"] = orig
+    else:
+        ld = env.get("LD_LIBRARY_PATH", "")
+        if ld and ("_internal" in ld or "/tmp/.mount_" in ld):
+            kept = [p for p in ld.split(":") if p and "_internal" not in p and "/tmp/.mount_" not in p]
+            if kept:
+                env["LD_LIBRARY_PATH"] = ":".join(kept)
+            else:
+                env.pop("LD_LIBRARY_PATH", None)
+    return env
+
+
 @dataclass
 class Settings:
     """User preferences stored in ~/.config/gemdesk/settings.json."""

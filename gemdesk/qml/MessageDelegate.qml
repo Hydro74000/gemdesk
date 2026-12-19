@@ -11,6 +11,7 @@ Item {
     required property string thought
     required property bool thoughtExpanded
     required property var toolCalls
+    required property var planSteps
     required property var attachments
     required property string timestamp
     required property bool streaming
@@ -18,19 +19,53 @@ Item {
     readonly property bool isUser: role === "user"
     readonly property bool compactSteps: backend.settingsMap.compact_tool_steps !== false
     property bool stepsExpanded: false
+    property bool rawToolsExpanded: false
 
     readonly property var stepsSummary: {
-        var list = root.toolCalls || []
-        var total = list.length
+        var plans = root.planSteps || []
+        var tools = root.toolCalls || []
+        if (plans.length > 0) {
+            var pTotal = plans.length
+            var pDone = 0
+            var pErrs = 0
+            var pActive = null
+            for (var p = 0; p < pTotal; p++) {
+                var pst = plans[p].status || ""
+                if (pst === "done" || pst === "skipped") pDone++
+                else if (pst === "failed") pErrs++
+                else if (pst === "in_progress") pActive = plans[p]
+            }
+            var pRatio = pTotal > 0 ? (pDone + pErrs) / pTotal : 0
+            var pLabel = ""
+            if (pActive) {
+                pLabel = (pDone + 1) + "/" + pTotal + " · " + pActive.title
+            } else if (pDone + pErrs >= pTotal) {
+                pLabel = pTotal + "/" + pTotal + " étapes terminées" + (pErrs > 0 ? (" (" + pErrs + " échec)") : "")
+            } else {
+                pLabel = pDone + "/" + pTotal + " étapes" + (plans[pTotal - 1] ? (" · " + plans[pTotal - 1].title) : "")
+            }
+            return {
+                hasPlan: true,
+                total: pTotal,
+                toolCount: tools.length,
+                done: pDone,
+                errs: pErrs,
+                running: Boolean(pActive) || (root.streaming && (pDone + pErrs) < pTotal),
+                ratio: pRatio,
+                label: pLabel
+            }
+        }
+
+        var total = tools.length
         var done = 0
         var errs = 0
         var inProg = null
-        var last = total > 0 ? list[total - 1] : null
+        var last = total > 0 ? tools[total - 1] : null
         for (var i = 0; i < total; i++) {
-            var st = list[i].status || ""
+            var st = tools[i].status || ""
             if (st === "completed") done++
             else if (st === "failed" || st === "error") errs++
-            else if (st === "in_progress") inProg = list[i]
+            else if (st === "in_progress") inProg = tools[i]
         }
         var active = inProg || last
         var ratio = total > 0 ? (done + errs) / total : 0
@@ -43,7 +78,9 @@ Item {
             if (active && active.title) label += " · " + active.title
         }
         return {
+            hasPlan: false,
             total: total,
+            toolCount: total,
             done: done,
             errs: errs,
             running: Boolean(inProg) || (root.streaming && total > 0 && (done + errs) < total),
@@ -204,10 +241,10 @@ Item {
                 }
             }
 
-            // Compact progress bar + caption (default) with on-demand expand
+            // Compact progress bar + caption (update_steps checklist if present, else tool summary)
             Rectangle {
                 Layout.fillWidth: true
-                visible: !root.isUser && root.stepsSummary.total > 0 && root.compactSteps
+                visible: !root.isUser && root.stepsSummary.total > 0 && (root.compactSteps || root.stepsSummary.hasPlan)
                 radius: 8
                 color: backend.theme.surfaceAlt
                 border.color: root.stepsSummary.errs > 0 ? backend.theme.danger
@@ -266,10 +303,62 @@ Item {
                                  : (root.stepsSummary.running ? backend.theme.accent : backend.theme.success)
                         }
                     }
+
+                    // User-friendly plan checklist when expanded (if update_steps was used)
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: root.stepsExpanded && root.stepsSummary.hasPlan
+                        spacing: 3
+
+                        Repeater {
+                            model: root.planSteps || []
+                            RowLayout {
+                                Layout.fillWidth: true
+                                required property var modelData
+                                spacing: 6
+                                Text {
+                                    text: modelData.status === "done" ? "✓"
+                                        : modelData.status === "in_progress" ? "●"
+                                        : modelData.status === "failed" ? "✕"
+                                        : "○"
+                                    color: modelData.status === "done" ? backend.theme.success
+                                         : modelData.status === "in_progress" ? backend.theme.accent
+                                         : modelData.status === "failed" ? backend.theme.danger
+                                         : backend.theme.textMuted
+                                    font.pixelSize: 11
+                                    font.weight: Font.Bold
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: modelData.title || ""
+                                    color: modelData.status === "done" ? backend.theme.textMuted : backend.theme.text
+                                    font.pixelSize: 11
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+
+                        Text {
+                            visible: root.stepsSummary.toolCount > 0 && root.compactSteps
+                            text: root.rawToolsExpanded
+                                ? ("Masquer les " + root.stepsSummary.toolCount + " appels techniques ▾")
+                                : ("Voir les " + root.stepsSummary.toolCount + " appels techniques ▸")
+                            color: backend.theme.accent
+                            font.pixelSize: 10
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.rawToolsExpanded = !root.rawToolsExpanded
+                            }
+                        }
+                    }
                 }
 
                 MouseArea {
-                    anchors.fill: parent
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    height: 36
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.stepsExpanded = !root.stepsExpanded
                 }
@@ -278,7 +367,10 @@ Item {
             // Detailed tool calls (lazily instantiated only in Detailed mode or when expanded)
             Loader {
                 Layout.fillWidth: true
-                active: !root.isUser && root.stepsSummary.total > 0 && (!root.compactSteps || root.stepsExpanded)
+                active: !root.isUser && root.stepsSummary.toolCount > 0 && (
+                    !root.compactSteps
+                    || (root.stepsExpanded && (!root.stepsSummary.hasPlan || root.rawToolsExpanded))
+                )
                 visible: active
                 sourceComponent: ColumnLayout {
                     spacing: 6

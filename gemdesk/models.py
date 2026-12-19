@@ -171,6 +171,43 @@ def update_tool_call_entry(existing: dict[str, Any] | None, tc_update: dict[str,
     return target
 
 
+def extract_plan_steps(update: dict[str, Any]) -> list[dict[str, str]] | None:
+    """Extract normalized `update_steps` / ACP `plan` checklist entries if present.
+
+    Returns a list of `{'title': str, 'status': str}` or None if this update is not a plan.
+    """
+    kind = str(update.get("sessionUpdate", ""))
+    raw_steps: Any = None
+    if kind == "plan":
+        raw_steps = update.get("entries") or update.get("steps")
+    elif kind in ("tool_call", "tool_call_update"):
+        name = str(update.get("name") or "").lower()
+        title = str(update.get("title") or "").lower()
+        if name == "update_steps" or "update_steps" in title:
+            args = update.get("args") or update.get("rawInput") or {}
+            if isinstance(args, dict):
+                raw_steps = args.get("steps")
+    if not isinstance(raw_steps, list):
+        return None
+    out: list[dict[str, str]] = []
+    for item in raw_steps:
+        if not isinstance(item, dict):
+            continue
+        t = str(item.get("title") or item.get("content") or "").strip()
+        st = str(item.get("status") or "pending").strip().lower()
+        if st == "completed":
+            st = "done"
+        if t:
+            out.append({"title": t, "status": st})
+    return out if out else None
+
+
+def is_update_steps_call(update: dict[str, Any]) -> bool:
+    name = str(update.get("name") or "").lower()
+    title = str(update.get("title") or "").lower()
+    return name == "update_steps" or title == "run update_steps"
+
+
 class MessagesModel(QAbstractListModel):
     RoleRole = Qt.ItemDataRole.UserRole + 1
     RawTextRole = Qt.ItemDataRole.UserRole + 2
@@ -181,6 +218,7 @@ class MessagesModel(QAbstractListModel):
     AttachmentsRole = Qt.ItemDataRole.UserRole + 7
     TimestampRole = Qt.ItemDataRole.UserRole + 8
     StreamingRole = Qt.ItemDataRole.UserRole + 9
+    PlanStepsRole = Qt.ItemDataRole.UserRole + 10
 
     def __init__(self, renderer, parent=None) -> None:
         super().__init__(parent)
@@ -198,6 +236,7 @@ class MessagesModel(QAbstractListModel):
             self.AttachmentsRole: QByteArray(b"attachments"),
             self.TimestampRole: QByteArray(b"timestamp"),
             self.StreamingRole: QByteArray(b"streaming"),
+            self.PlanStepsRole: QByteArray(b"planSteps"),
         }
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
@@ -217,6 +256,7 @@ class MessagesModel(QAbstractListModel):
             self.AttachmentsRole: "attachments",
             self.TimestampRole: "timestamp",
             self.StreamingRole: "streaming",
+            self.PlanStepsRole: "planSteps",
         }
         key = mapping.get(role)
         return item.get(key) if key else None
@@ -253,6 +293,7 @@ class MessagesModel(QAbstractListModel):
                 "thought": thought,
                 "thoughtExpanded": thought_expanded,
                 "toolCalls": [],
+                "planSteps": [],
                 "attachments": list(attachments or []),
                 "timestamp": timestamp,
                 "streaming": streaming,
@@ -307,6 +348,13 @@ class MessagesModel(QAbstractListModel):
 
         idx = self.index(row, 0)
         self.dataChanged.emit(idx, idx, [self.ToolCallsRole])
+
+    def set_plan_steps(self, row: int, steps: list[dict[str, str]]) -> None:
+        if not (0 <= row < len(self._items)):
+            return
+        self._items[row]["planSteps"] = list(steps)
+        idx = self.index(row, 0)
+        self.dataChanged.emit(idx, idx, [self.PlanStepsRole])
 
     def set_streaming(self, row: int, streaming: bool) -> None:
         if not (0 <= row < len(self._items)):

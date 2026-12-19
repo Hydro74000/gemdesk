@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from gemdesk.models import ConversationsModel, update_tool_call_entry
+from gemdesk.models import ConversationsModel, extract_plan_steps, is_update_steps_call, update_tool_call_entry
 
 
 class TestConversationsModel(unittest.TestCase):
@@ -65,6 +65,22 @@ class TestConversationsModel(unittest.TestCase):
         self.assertEqual(built[1]["rawText"], "R1 done")
         self.assertEqual(len(built[3]["toolCalls"]), 1)
         self.assertEqual(built[3]["rawText"], "R2")
+
+    def test_extract_plan_steps_and_filter_update_steps(self) -> None:
+        upd = {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "c1",
+            "name": "update_steps",
+            "args": {
+                "steps": [
+                    {"status": "done", "title": "Step 1"},
+                    {"status": "in_progress", "title": "Step 2"},
+                ]
+            },
+        }
+        self.assertTrue(is_update_steps_call(upd))
+        steps = extract_plan_steps(upd)
+        self.assertEqual(steps, [{"title": "Step 1", "status": "done"}, {"title": "Step 2", "status": "in_progress"}])
 
 
 if __name__ == "__main__":

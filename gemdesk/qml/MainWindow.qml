@@ -320,33 +320,25 @@ ApplicationWindow {
                     ToolButton {
                         implicitWidth: 28
                         implicitHeight: 28
-                        text: "⇄"
                         enabled: !backend.accountSwitching
                         ToolTip.visible: hovered
                         ToolTip.text: backend.accountEmail
                             ? ("Changer de compte (" + backend.accountEmail + ")")
                             : "Se connecter / changer de compte Google"
                         onClicked: backend.switchAccount()
-                        contentItem: Text {
-                            text: parent.text
-                            color: backend.theme.textMuted
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: Item {
+                            IconGlyph { anchors.centerIn: parent; name: "switch"; size: 15; color: backend.theme.textMuted }
                         }
                     }
 
                     ToolButton {
                         implicitWidth: 28
                         implicitHeight: 28
-                        text: "⌘"
                         ToolTip.visible: hovered
                         ToolTip.text: "Ouvrir le HUD rapide"
                         onClicked: backend.requestShowHud()
-                        contentItem: Text {
-                            text: parent.text
-                            color: backend.theme.textMuted
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: Item {
+                            IconGlyph { anchors.centerIn: parent; name: "hud"; size: 15; color: backend.theme.textMuted }
                         }
                     }
                 }
@@ -556,7 +548,6 @@ ApplicationWindow {
 
                     Button {
                         Layout.fillWidth: true
-                        text: "📁 " + backend.currentCwdShort
                         ToolTip.visible: hovered
                         ToolTip.text: backend.currentCwd
                         onClicked: folderDialog.open()
@@ -566,58 +557,50 @@ ApplicationWindow {
                             border.color: backend.theme.border
                             border.width: 1
                         }
-                        contentItem: Text {
-                            text: parent.text
-                            color: backend.theme.text
-                            font.pixelSize: 11
-                            elide: Text.ElideMiddle
-                            verticalAlignment: Text.AlignVCenter
-                            horizontalAlignment: Text.AlignHCenter
+                        contentItem: RowLayout {
+                            spacing: 6
+                            IconGlyph { name: "folder"; size: 14; color: backend.theme.accent }
+                            Text {
+                                Layout.fillWidth: true
+                                text: backend.currentCwdShort
+                                color: backend.theme.text
+                                font.pixelSize: 11
+                                elide: Text.ElideMiddle
+                                verticalAlignment: Text.AlignVCenter
+                            }
                         }
                     }
 
                     ToolButton {
                         implicitWidth: 32
                         implicitHeight: 32
-                        text: "↻"
                         ToolTip.visible: hovered
                         ToolTip.text: "Actualiser les conversations"
                         onClicked: backend.refreshConversations()
-                        contentItem: Text {
-                            text: parent.text
-                            color: backend.theme.text
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: Item {
+                            IconGlyph { anchors.centerIn: parent; name: "refresh"; size: 15; color: backend.theme.text }
                         }
                     }
 
                     ToolButton {
                         implicitWidth: 32
                         implicitHeight: 32
-                        text: "🧠"
                         ToolTip.visible: hovered
                         ToolTip.text: "Mémoire & Règles agy (Système + Projet)"
                         onClicked: memoryDialog.open()
-                        contentItem: Text {
-                            text: parent.text
-                            color: backend.theme.text
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: Item {
+                            IconGlyph { anchors.centerIn: parent; name: "brain"; size: 16; color: backend.theme.text }
                         }
                     }
 
                     ToolButton {
                         implicitWidth: 32
                         implicitHeight: 32
-                        text: "⚙"
                         ToolTip.visible: hovered
                         ToolTip.text: "Paramètres"
                         onClicked: settingsDialog.open()
-                        contentItem: Text {
-                            text: parent.text
-                            color: backend.theme.text
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        contentItem: Item {
+                            IconGlyph { anchors.centerIn: parent; name: "settings"; size: 16; color: backend.theme.text }
                         }
                     }
                 }
@@ -760,34 +743,29 @@ ApplicationWindow {
                             implicitWidth: 30
                             implicitHeight: 30
                             readonly property bool isCompact: backend.settingsMap.compact_tool_steps !== false
-                            text: isCompact ? "▬" : "☰"
                             ToolTip.visible: hovered
                             ToolTip.text: isCompact
                                 ? "Étapes : mode compact (progression + légende) — cliquer pour afficher toutes les étapes"
                                 : "Étapes : mode détaillé — cliquer pour masquer les étapes (progression seule)"
                             onClicked: backend.updateSettings({ compact_tool_steps: !isCompact })
-                            contentItem: Text {
-                                text: parent.text
-                                color: parent.isCompact ? backend.theme.accent : backend.theme.textMuted
-                                font.pixelSize: 13
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                            contentItem: Item {
+                                IconGlyph {
+                                    anchors.centerIn: parent
+                                    name: parent.parent.isCompact ? "compact" : "detailed"
+                                    size: 16
+                                    color: parent.parent.isCompact ? backend.theme.accent : backend.theme.textMuted
+                                }
                             }
                         }
 
                         ToolButton {
                             implicitWidth: 30
                             implicitHeight: 30
-                            text: "↙"
                             ToolTip.visible: hovered
                             ToolTip.text: "Basculer en fenêtre flottante"
                             onClicked: backend.demoteMainToHud()
-                            contentItem: Text {
-                                text: parent.text
-                                color: backend.theme.text
-                                font.pixelSize: 14
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                            contentItem: Item {
+                                IconGlyph { anchors.centerIn: parent; name: "float"; size: 15; color: backend.theme.text }
                             }
                         }
                     }
@@ -987,10 +965,10 @@ ApplicationWindow {
 
                             Repeater {
                                 model: [
-                                    { label: "📸 Capturer l'écran", action: "shot" },
-                                    { label: "📋 Analyser le presse-papiers", action: "clip" },
-                                    { label: "🎙 Dictée vocale", action: "mic" },
-                                    { label: "📁 Ouvrir un projet", action: "dir" }
+                                    { icon: "camera", label: "Capturer l'écran", action: "shot" },
+                                    { icon: "clipboard", label: "Analyser le presse-papiers", action: "clip" },
+                                    { icon: "mic", label: "Dictée vocale", action: "mic" },
+                                    { icon: "folder", label: "Ouvrir un projet", action: "dir" }
                                 ]
                                 Rectangle {
                                     Layout.fillWidth: true
@@ -1000,12 +978,16 @@ ApplicationWindow {
                                     color: cardMouse.containsMouse ? backend.theme.cardHover : backend.theme.card
                                     border.color: backend.theme.border
                                     border.width: 1
-                                    Text {
+                                    RowLayout {
                                         anchors.centerIn: parent
-                                        text: modelData.label
-                                        color: backend.theme.text
-                                        font.pixelSize: 12
-                                        font.weight: Font.Medium
+                                        spacing: 8
+                                        IconGlyph { name: modelData.icon; size: 16; color: backend.theme.accent }
+                                        Text {
+                                            text: modelData.label
+                                            color: backend.theme.text
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                        }
                                     }
                                     MouseArea {
                                         id: cardMouse
@@ -1204,16 +1186,24 @@ ApplicationWindow {
                             spacing: 6
 
                             ToolButton {
-                                text: "📎"
+                                implicitWidth: 34
+                                implicitHeight: 32
                                 ToolTip.visible: hovered
                                 ToolTip.text: "Joindre un fichier"
                                 onClicked: fileDialog.open()
+                                contentItem: Item {
+                                    IconGlyph { anchors.centerIn: parent; name: "attach"; size: 17; color: backend.theme.text }
+                                }
                             }
                             ToolButton {
-                                text: "📸"
+                                implicitWidth: 34
+                                implicitHeight: 32
                                 ToolTip.visible: hovered
                                 ToolTip.text: "Capture d'écran (Spectacle)"
                                 onClicked: shotMenu.open()
+                                contentItem: Item {
+                                    IconGlyph { anchors.centerIn: parent; name: "camera"; size: 17; color: backend.theme.text }
+                                }
                                 Menu {
                                     id: shotMenu
                                     MenuItem { text: "Région"; onTriggered: backend.captureScreenshot("region", "main") }
@@ -1222,16 +1212,30 @@ ApplicationWindow {
                                 }
                             }
                             ToolButton {
-                                text: "📋"
+                                implicitWidth: 34
+                                implicitHeight: 32
                                 ToolTip.visible: hovered
                                 ToolTip.text: "Joindre le presse-papiers Wayland"
                                 onClicked: backend.attachClipboard("main")
+                                contentItem: Item {
+                                    IconGlyph { anchors.centerIn: parent; name: "clipboard"; size: 17; color: backend.theme.text }
+                                }
                             }
                             ToolButton {
-                                text: backend.isRecording && backend.recordingTarget === "main" ? "⏹" : "🎙"
+                                implicitWidth: 34
+                                implicitHeight: 32
+                                readonly property bool recActive: backend.isRecording && backend.recordingTarget === "main"
                                 ToolTip.visible: hovered
                                 ToolTip.text: "Dictée vocale (PipeWire)"
                                 onClicked: backend.toggleVoiceRecording("main")
+                                contentItem: Item {
+                                    IconGlyph {
+                                        anchors.centerIn: parent
+                                        name: parent.parent.recActive ? "stop" : "mic"
+                                        size: 17
+                                        color: parent.parent.recActive ? backend.theme.danger : backend.theme.text
+                                    }
+                                }
                             }
 
                             Item { Layout.fillWidth: true }
