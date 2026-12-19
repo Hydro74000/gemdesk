@@ -27,6 +27,18 @@ class TestConversationsModel(unittest.TestCase):
         self.assertEqual(model.raw_items()[0]["title"], "New Title")
         self.assertFalse(model.rename_item("missing", "X"))
 
+    def test_remove_item(self) -> None:
+        model = ConversationsModel()
+        model.set_items(
+            [
+                {"id": "c1", "title": "One", "cwd": "/a", "updatedAt": "2026-12-19T10:00:00Z"},
+                {"id": "c2", "title": "Two", "cwd": "/a", "updatedAt": "2026-12-19T09:00:00Z"},
+            ]
+        )
+        self.assertTrue(model.remove_item("c1"))
+        self.assertEqual([x["id"] for x in model.raw_items()], ["c2"])
+        self.assertFalse(model.remove_item("c1"))
+
     def test_update_tool_call_entry_caps_and_updates(self) -> None:
         entry = update_tool_call_entry(None, {"toolCallId": "tc1", "title": "echo hi\nls -la\npwd", "status": "in_progress"})
         self.assertEqual(entry["title"], "echo hi")

@@ -108,6 +108,14 @@ class ConversationsModel(QAbstractListModel):
             self._apply_filter()
         return updated
 
+    def remove_item(self, session_id: str) -> bool:
+        before = len(self._all)
+        self._all = [item for item in self._all if item.get("id") != session_id]
+        if len(self._all) != before:
+            self._apply_filter()
+            return True
+        return False
+
     def _apply_filter(self) -> None:
         self.beginResetModel()
         if not self._query:

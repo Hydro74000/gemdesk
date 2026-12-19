@@ -162,6 +162,7 @@ class GemdeskController(QObject):
         self._stream_scroll_pending = False
         self._last_stream_kind = ""
         self._session_states: dict[str, dict[str, Any]] = {}
+        self._deleted_session_ids: set[str] = set()
         self._queue_seq = 0
 
         self._model_options: list[dict[str, str]] = []
@@ -692,7 +693,7 @@ class GemdeskController(QObject):
                 "updatedAt": str(s.get("updatedAt") or ""),
             }
             for s in sessions
-            if s.get("sessionId")
+            if s.get("sessionId") and str(s.get("sessionId", "")) not in self._deleted_session_ids
         ]
         self._conversations_model.set_items(norm)
         self._conversations_model.set_active(self._current_session_id)
@@ -1031,18 +1032,29 @@ class GemdeskController(QObject):
     def deleteConversation(self, session_id: str) -> None:
         if not session_id:
             return
+        self._deleted_session_ids.add(session_id)
         self._session_states.pop(session_id, None)
+        self._conversations_model.remove_item(session_id)
         self._sync_conversation_badges()
 
         def worker() -> None:
+            if self._connected:
+                try:
+                    self._acp.session_close(session_id, timeout=5.0)
+                except AcpError:
+                    pass
             ok, msg = delete_conversation(session_id, self._settings.agy_binary)
             if ok:
                 self._toastSignal.emit("Conversation supprimée", session_id[:8])
-                if self._connected:
+            else:
+                self._deleted_session_ids.discard(session_id)
+                self._toastSignal.emit("Suppression échouée", msg)
+            if self._connected:
+                try:
                     sessions = self._acp.session_list(timeout=20.0)
                     self._sessionsListedSignal.emit(sessions)
-            else:
-                self._toastSignal.emit("Suppression échouée", msg)
+                except AcpError:
+                    pass
 
         threading.Thread(target=worker, daemon=True, name="gemdesk-del-sess").start()
         if session_id == self._current_session_id:

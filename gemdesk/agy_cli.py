@@ -201,6 +201,8 @@ def fetch_models(agy_binary: str = "agy", timeout: float = 20.0) -> list[dict[st
 
 
 def delete_conversation(conversation_id: str, agy_binary: str = "agy", timeout: float = 20.0) -> tuple[bool, str]:
+    from .config import clean_subprocess_env
+
     try:
         proc = subprocess.run(
             [agy_binary, "conversations", "clean", "--yes", conversation_id],
@@ -208,6 +210,7 @@ def delete_conversation(conversation_id: str, agy_binary: str = "agy", timeout: 
             text=True,
             timeout=timeout,
             check=False,
+            env=clean_subprocess_env(),
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, str(exc)
