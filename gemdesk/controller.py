@@ -10,6 +10,7 @@ from typing import Any
 
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 
+from . import __version__
 from .acp_client import AcpClient, AcpError
 from .agy_cli import (
     UsageReport,
@@ -34,7 +35,17 @@ from .desktop_helpers import (
 from .installer import check_integrations_status, install_integrations
 from .markdown_fmt import markdown_to_qt_html
 from .memory import create_memory_entry, delete_memory_entry, list_memory_entries, save_memory_entry, allowed_memory_roots
-from .self_update import appimage_fingerprint, spawn_replacement_process
+from .self_update import (
+    ReleaseInfo,
+    appimage_fingerprint,
+    current_appimage_path,
+    detect_channel,
+    download_and_replace_appimage,
+    fetch_latest_release,
+    file_sha256,
+    is_release_update_available,
+    spawn_replacement_process,
+)
 from .models import ConversationsModel, MessagesModel
 
 
@@ -61,6 +72,9 @@ class GemdeskController(QObject):
     _accountUpdatedSignal = Signal(bool, str, str)
     _accountLineSignal = Signal(str)
     _accountSwitchDoneSignal = Signal(bool, str, str)
+    _updateCheckDoneSignal = Signal(object, bool, str)
+    _updateProgressSignal = Signal(int)
+    _updateInstallDoneSignal = Signal(bool, str)
 
     # Public QML property signals
     busyChanged = Signal()
@@ -113,6 +127,15 @@ class GemdeskController(QObject):
         self._memory_status = ""
         self._initial_appimage_fp = appimage_fingerprint()
         self._app_update_ready = False
+        self._app_update_available = False
+        self._app_update_dismissed = False
+        self._app_update_checking = False
+        self._app_update_downloading = False
+        self._app_update_progress = 0
+        self._app_update_version = ""
+        self._app_update_status = ""
+        self._app_update_html_url = ""
+        self._pending_release: ReleaseInfo | None = None
         self._tier_name = ""
 
         self._connected = False
@@ -193,6 +216,9 @@ class GemdeskController(QObject):
         self._accountUpdatedSignal.connect(self._handle_account_updated)
         self._accountLineSignal.connect(self._handle_account_line)
         self._accountSwitchDoneSignal.connect(self._handle_account_switch_done)
+        self._updateCheckDoneSignal.connect(self._handle_update_check_done)
+        self._updateProgressSignal.connect(self._handle_update_progress)
+        self._updateInstallDoneSignal.connect(self._handle_update_install_done)
 
         # Periodic usage refresh timer
         self._usage_timer = QTimer(self)
@@ -205,6 +231,13 @@ class GemdeskController(QObject):
         self._appimage_timer.timeout.connect(self._check_appimage_update)
         if self._initial_appimage_fp is not None:
             self._appimage_timer.start()
+
+        # Periodic remote GitHub Releases check (every 6h)
+        self._remote_update_timer = QTimer(self)
+        self._remote_update_timer.setInterval(6 * 3600 * 1000)
+        self._remote_update_timer.timeout.connect(lambda: self.checkForUpdates(False))
+        if self._settings.check_updates_enabled:
+            self._remote_update_timer.start()
 
         self._main_window_active = False
 
@@ -237,10 +270,13 @@ class GemdeskController(QObject):
         self.refreshUsage()
         self.refreshAccount()
         self._fetch_version_and_models_async()
+        if self._settings.check_updates_enabled:
+            QTimer.singleShot(5000, lambda: self.checkForUpdates(False))
 
     def shutdown(self) -> None:
         self._usage_timer.stop()
         self._appimage_timer.stop()
+        self._remote_update_timer.stop()
         self._rec_timer.stop()
         if self._recorder.is_recording:
             self._recorder.cancel()
@@ -499,6 +535,46 @@ class GemdeskController(QObject):
     @Property(bool, notify=appUpdateChanged)
     def appUpdateReady(self) -> bool:
         return self._app_update_ready
+
+    @Property(str, constant=True)
+    def appVersion(self) -> str:
+        return __version__
+
+    @Property(bool, constant=True)
+    def isRunningAppImage(self) -> bool:
+        return current_appimage_path() is not None
+
+    @Property(bool, notify=appUpdateChanged)
+    def appUpdateAvailable(self) -> bool:
+        return self._app_update_available
+
+    @Property(bool, notify=appUpdateChanged)
+    def appUpdateDismissed(self) -> bool:
+        return self._app_update_dismissed
+
+    @Property(bool, notify=appUpdateChanged)
+    def appUpdateChecking(self) -> bool:
+        return self._app_update_checking
+
+    @Property(bool, notify=appUpdateChanged)
+    def appUpdateDownloading(self) -> bool:
+        return self._app_update_downloading
+
+    @Property(int, notify=appUpdateChanged)
+    def appUpdateProgress(self) -> int:
+        return self._app_update_progress
+
+    @Property(str, notify=appUpdateChanged)
+    def appUpdateVersion(self) -> str:
+        return self._app_update_version
+
+    @Property(str, notify=appUpdateChanged)
+    def appUpdateStatus(self) -> str:
+        return self._app_update_status
+
+    @Property(str, notify=appUpdateChanged)
+    def appUpdateHtmlUrl(self) -> str:
+        return self._app_update_html_url
 
     @Property(str, notify=tierNameChanged)
     def tierName(self) -> str:
@@ -1493,6 +1569,109 @@ class GemdeskController(QObject):
             self.requestRestart.emit()
         else:
             self.errorToast.emit("Redémarrage impossible", "Relancez Gemdesk manuellement.")
+
+    @Slot()
+    def dismissAppUpdate(self) -> None:
+        self._app_update_dismissed = True
+        self.appUpdateChanged.emit()
+
+    @Slot()
+    @Slot(bool)
+    def checkForUpdates(self, manual: bool = True) -> None:
+        if self._app_update_checking or self._app_update_downloading:
+            return
+        self._app_update_checking = True
+        if manual:
+            self._app_update_status = "Vérification des mises à jour…"
+        self.appUpdateChanged.emit()
+
+        app_path = current_appimage_path()
+        channel = detect_channel(
+            self._settings.update_channel,
+            __version__,
+            app_path.name if app_path else "",
+        )
+
+        def worker() -> None:
+            rel, err = fetch_latest_release(channel=channel)
+            if rel is None:
+                self._updateCheckDoneSignal.emit(None, manual, err)
+                return
+            curr_digest = file_sha256(app_path) if (app_path is not None and rel.asset_digest) else ""
+            available = is_release_update_available(rel, __version__, current_digest=curr_digest)
+            self._updateCheckDoneSignal.emit(rel if available else False, manual, rel.version)
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-check-upd").start()
+
+    @Slot(object, bool, str)
+    def _handle_update_check_done(self, result: object, manual: bool, info: str) -> None:
+        self._app_update_checking = False
+        if result is None:
+            if manual:
+                self._app_update_status = f"Erreur de vérification : {info}"
+                self.errorToast.emit("Mises à jour", self._app_update_status)
+            self.appUpdateChanged.emit()
+            return
+        if result is False:
+            self._app_update_available = False
+            self._pending_release = None
+            if manual:
+                self._app_update_status = f"À jour (v{__version__} · dernier : {info})"
+            self.appUpdateChanged.emit()
+            return
+
+        rel = result
+        assert isinstance(rel, ReleaseInfo)
+        self._pending_release = rel
+        self._app_update_available = True
+        self._app_update_dismissed = False
+        self._app_update_version = rel.version
+        self._app_update_html_url = rel.html_url
+        self._app_update_status = f"Nouvelle version disponible : {rel.version} ({rel.channel})"
+        self.appUpdateChanged.emit()
+        if self._settings.notifications:
+            notify("Gemdesk — Mise à jour disponible", f"Version {rel.version} ({rel.channel}) prête à installer.")
+
+    @Slot()
+    def downloadAndInstallUpdate(self) -> None:
+        if self._app_update_downloading or self._pending_release is None:
+            return
+        rel = self._pending_release
+        self._app_update_downloading = True
+        self._app_update_progress = 0
+        self._app_update_status = f"Téléchargement de {rel.version}…"
+        self.appUpdateChanged.emit()
+
+        def worker() -> None:
+            ok, msg = download_and_replace_appimage(
+                rel,
+                on_progress=lambda pct: self._updateProgressSignal.emit(pct),
+            )
+            self._updateInstallDoneSignal.emit(ok, msg)
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-dl-upd").start()
+
+    @Slot(int)
+    def _handle_update_progress(self, pct: int) -> None:
+        if pct != self._app_update_progress:
+            self._app_update_progress = pct
+            self._app_update_status = f"Téléchargement de {self._app_update_version}… {pct}%"
+            self.appUpdateChanged.emit()
+
+    @Slot(bool, str)
+    def _handle_update_install_done(self, ok: bool, msg: str) -> None:
+        self._app_update_downloading = False
+        self._app_update_status = msg
+        if ok:
+            self._app_update_available = False
+            self._app_update_ready = True
+            self._appimage_timer.stop()
+            self.errorToast.emit("Mise à jour installée", "Cliquez sur Redémarrer pour appliquer la nouvelle version.")
+            if self._settings.notifications:
+                notify("Gemdesk mis à jour", msg)
+        else:
+            self.errorToast.emit("Mise à jour échouée", msg)
+        self.appUpdateChanged.emit()
 
     # ── Usage & Models ────────────────────────────────────────────────────
 

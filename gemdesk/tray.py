@@ -95,6 +95,15 @@ class GemdeskTray:
         act_update.triggered.connect(self._controller.updateAgy)
         menu.addAction(act_update)
 
+        act_check_app = QAction("Vérifier les MAJ Gemdesk", menu)
+        act_check_app.triggered.connect(lambda: self._controller.checkForUpdates(True))
+        menu.addAction(act_check_app)
+
+        self._dl_update_action = QAction("Télécharger la MAJ", menu)
+        self._dl_update_action.setVisible(False)
+        self._dl_update_action.triggered.connect(self._controller.downloadAndInstallUpdate)
+        menu.addAction(self._dl_update_action)
+
         account_menu = menu.addMenu("Compte Google")
         act_switch = QAction("Changer de compte…", account_menu)
         act_switch.triggered.connect(self._controller.switchAccount)
@@ -178,4 +187,8 @@ class GemdeskTray:
             self._account_action.setText("Compte : non connecté")
 
     def _sync_update(self) -> None:
-        self._restart_action.setVisible(bool(self._controller.appUpdateReady))
+        c = self._controller
+        self._restart_action.setVisible(bool(c.appUpdateReady))
+        self._dl_update_action.setVisible(bool(c.appUpdateAvailable and not c.appUpdateReady and not c.appUpdateDownloading and c.isRunningAppImage))
+        if c.appUpdateVersion:
+            self._dl_update_action.setText(f"⬇ Mettre à jour Gemdesk ({c.appUpdateVersion})")

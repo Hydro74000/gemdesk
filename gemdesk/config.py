@@ -66,6 +66,8 @@ class Settings:
     show_thinking_expanded: bool = False
     font_size: int = 13
     install_prompt_dismissed: bool = False
+    check_updates_enabled: bool = True
+    update_channel: str = "auto"  # "auto" | "stable" | "unstable"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

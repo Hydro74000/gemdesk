@@ -1,12 +1,23 @@
-"""Unit tests for AppImage self-update detection and version comparison."""
+"""Unit tests for AppImage self-update detection, GitHub release parsing, and version comparison."""
 
 from __future__ import annotations
 
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
 
-from gemdesk.self_update import appimage_fingerprint, is_newer_version, parse_version_tuple
+from gemdesk.self_update import (
+    appimage_fingerprint,
+    detect_channel,
+    extract_asset_version,
+    file_sha256,
+    is_newer_version,
+    is_release_update_available,
+    parse_github_release,
+    parse_sha256_text,
+    parse_version_tuple,
+)
 
 
 class TestSelfUpdate(unittest.TestCase):
@@ -17,6 +28,49 @@ class TestSelfUpdate(unittest.TestCase):
         self.assertFalse(is_newer_version("0.1.1", "0.1.1"))
         self.assertFalse(is_newer_version("0.1.0", "0.2.0"))
         self.assertFalse(is_newer_version("bad", "0.1.0"))
+
+    def test_channel_detection(self) -> None:
+        self.assertEqual(detect_channel("stable", "0.2.0-devel.abc", ""), "stable")
+        self.assertEqual(detect_channel("unstable", "0.1.1", ""), "unstable")
+        self.assertEqual(detect_channel("auto", "0.2.0", "Gemdesk-0.2.0-devel.abc-unstable-x86_64.AppImage"), "unstable")
+        self.assertEqual(detect_channel("auto", "0.1.1", "Gemdesk-0.1.1-stable-x86_64.AppImage"), "stable")
+
+    def test_parse_github_release_and_availability(self) -> None:
+        payload = {
+            "tag_name": "unstable",
+            "html_url": "https://github.com/Hydro74000/gemdesk/releases/tag/unstable",
+            "body": "notes",
+            "assets": [
+                {
+                    "name": "Gemdesk-0.2.0-devel.a798b72-unstable-x86_64.AppImage",
+                    "browser_download_url": "https://example.com/app.AppImage",
+                    "digest": "sha256:" + "a" * 64,
+                },
+                {
+                    "name": "Gemdesk-0.2.0-devel.a798b72-unstable-x86_64.AppImage.sha256",
+                    "browser_download_url": "https://example.com/app.AppImage.sha256",
+                },
+            ],
+        }
+        rel = parse_github_release(payload, "unstable")
+        self.assertIsNotNone(rel)
+        assert rel is not None
+        self.assertEqual(rel.version, "0.2.0-devel.a798b72")
+        self.assertEqual(rel.asset_digest, "a" * 64)
+        self.assertEqual(extract_asset_version(rel.asset_name), "0.2.0-devel.a798b72")
+
+        self.assertFalse(is_release_update_available(rel, "0.2.0", current_digest="a" * 64))
+        self.assertTrue(is_release_update_available(rel, "0.2.0", current_digest="b" * 64))
+
+    def test_parse_sha256_and_file_sha256(self) -> None:
+        raw = b"hello gemdesk"
+        expected = hashlib.sha256(raw).hexdigest()
+        self.assertEqual(parse_sha256_text(f"{expected}  Gemdesk.AppImage\n"), expected)
+        self.assertEqual(parse_sha256_text("invalid"), "")
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "test.bin"
+            p.write_bytes(raw)
+            self.assertEqual(file_sha256(p), expected)
 
     def test_fingerprint_changes_on_atomic_replace(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

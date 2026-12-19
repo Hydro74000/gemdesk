@@ -20,6 +20,8 @@ Dialog {
     property string _krunnerPrefix: "gem"
     property int _fontSize: 13
     property int _usageInterval: 120
+    property bool _checkUpdates: true
+    property string _updateChannel: "auto"
 
     onOpened: {
         var s = backend.settingsMap
@@ -33,9 +35,15 @@ Dialog {
         _krunnerPrefix = s.krunner_prefix || "gem"
         _fontSize = s.font_size || 13
         _usageInterval = s.usage_refresh_seconds || 120
+        _checkUpdates = s.check_updates_enabled !== false
+        _updateChannel = s.update_channel || "auto"
+        var chList = ["auto", "stable", "unstable"]
+        var ci = chList.indexOf(_updateChannel)
+        updateChannelBox.currentIndex = ci >= 0 ? ci : 0
     }
 
     onAccepted: {
+        var chList = ["auto", "stable", "unstable"]
         backend.updateSettings({
             sandbox: sandboxSwitch.checked,
             notifications: notifSwitch.checked,
@@ -46,7 +54,9 @@ Dialog {
             show_thinking_expanded: thinkSwitch.checked,
             krunner_prefix: prefixField.text.trim() || "gem",
             font_size: fontSpin.value,
-            usage_refresh_seconds: usageSpin.value
+            usage_refresh_seconds: usageSpin.value,
+            check_updates_enabled: autoCheckUpdSwitch.checked,
+            update_channel: chList[updateChannelBox.currentIndex] || "auto"
         })
     }
 
@@ -219,6 +229,76 @@ Dialog {
                         text: "Déconnexion"
                         enabled: !backend.accountSwitching && backend.accountSignedIn
                         onClicked: backend.logoutAccount()
+                    }
+                }
+            }
+        }
+
+        // ── Gemdesk AppImage self-update section ──
+        Rectangle {
+            Layout.fillWidth: true
+            radius: 8
+            color: backend.theme.surfaceAlt
+            border.color: backend.theme.border
+            border.width: 1
+            implicitHeight: gemUpdCol.implicitHeight + 14
+
+            ColumnLayout {
+                id: gemUpdCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 7
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Gemdesk v" + backend.appVersion
+                        color: backend.theme.text
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                    }
+                    ComboBox {
+                        id: updateChannelBox
+                        Layout.preferredWidth: 110
+                        model: ["Auto", "Stable", "Unstable"]
+                    }
+                }
+
+                Switch {
+                    id: autoCheckUpdSwitch
+                    checked: root._checkUpdates
+                    text: "Vérifier les mises à jour automatiquement"
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Text {
+                        Layout.fillWidth: true
+                        text: backend.appUpdateStatus || (backend.isRunningAppImage ? "Prêt" : "Mode dépôt (git)")
+                        color: backend.theme.textMuted
+                        font.pixelSize: 10
+                        wrapMode: Text.Wrap
+                    }
+                    Button {
+                        text: backend.appUpdateChecking ? "Vérification…" : "Vérifier"
+                        enabled: !backend.appUpdateChecking && !backend.appUpdateDownloading
+                        onClicked: backend.checkForUpdates(true)
+                    }
+                    Button {
+                        visible: backend.appUpdateAvailable && !backend.appUpdateReady && backend.isRunningAppImage
+                        text: backend.appUpdateDownloading ? (backend.appUpdateProgress + "%") : "Installer"
+                        enabled: !backend.appUpdateDownloading
+                        onClicked: backend.downloadAndInstallUpdate()
+                    }
+                    Button {
+                        visible: backend.appUpdateReady
+                        text: "Redémarrer"
+                        onClicked: backend.restartForUpdate()
                     }
                 }
             }

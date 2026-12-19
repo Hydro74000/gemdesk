@@ -694,6 +694,67 @@ ApplicationWindow {
                     color: backend.theme.border
                 }
 
+                // Conditional AppImage remote update available banner
+                Rectangle {
+                    Layout.fillWidth: true
+                    visible: !backend.appUpdateReady && backend.appUpdateAvailable && !backend.appUpdateDismissed
+                    color: backend.theme.accentSoft
+                    implicitHeight: updAvailRow.implicitHeight + 12
+
+                    RowLayout {
+                        id: updAvailRow
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 10
+                        spacing: 10
+
+                        Text {
+                            Layout.fillWidth: true
+                            color: backend.theme.text
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                            text: backend.appUpdateDownloading
+                                ? ("Téléchargement de Gemdesk " + backend.appUpdateVersion + "… " + backend.appUpdateProgress + "%")
+                                : ("Nouvelle version Gemdesk disponible : " + backend.appUpdateVersion)
+                        }
+
+                        Button {
+                            visible: backend.isRunningAppImage
+                            text: backend.appUpdateDownloading ? (backend.appUpdateProgress + "%") : "Mettre à jour"
+                            enabled: !backend.appUpdateDownloading
+                            background: Rectangle {
+                                radius: 6
+                                color: parent.hovered ? backend.theme.accentHover : backend.theme.accent
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: "#ffffff"
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            onClicked: backend.downloadAndInstallUpdate()
+                        }
+
+                        Button {
+                            visible: !backend.isRunningAppImage && Boolean(backend.appUpdateHtmlUrl)
+                            text: "Voir la release"
+                            onClicked: Qt.openUrlExternally(backend.appUpdateHtmlUrl)
+                        }
+
+                        ToolButton {
+                            visible: !backend.appUpdateDownloading
+                            text: "×"
+                            implicitWidth: 24
+                            implicitHeight: 24
+                            onClicked: backend.dismissAppUpdate()
+                        }
+                    }
+                }
+
                 // Conditional AppImage update banner (visible when $APPIMAGE changes on disk)
                 Rectangle {
                     Layout.fillWidth: true
