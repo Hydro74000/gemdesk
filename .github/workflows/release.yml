@@ -2,14 +2,27 @@ name: Build & Release AppImage
 
 on:
   push:
+    branches:
+      - main
+      - dev
+      - next
+      - beta
+      - nightly
     tags:
       - "v*"
   workflow_dispatch:
     inputs:
       version:
-        description: "Version à packager (ex: 0.1.0)"
+        description: "Version à packager (laisser vide = auto depuis gemdesk/__init__.py)"
         required: false
-        default: "0.1.0"
+        default: ""
+      channel:
+        description: "Canal de publication"
+        type: choice
+        options:
+          - stable
+          - prerelease
+        default: stable
       publish_release:
         description: "Publier / mettre à jour la GitHub Release"
         type: boolean
@@ -17,6 +30,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   appimage:
@@ -31,26 +48,96 @@ jobs:
           git fetch --depth=1 origin "${{ github.ref }}"
           git checkout --detach FETCH_HEAD
 
-      - name: Determine version
+      - name: Determine version, channel, and release metadata
         id: meta
         run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            VER="${GITHUB_REF_NAME#v}"
-            TAG="${GITHUB_REF_NAME}"
+          BASE_VER="$(sed -n 's/^__version__ = "\([^"]*\)"/\1/p' gemdesk/__init__.py)"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          REF="${GITHUB_REF}"
+          REF_NAME="${GITHUB_REF_NAME}"
+
+          if [[ "$REF" == refs/tags/v* ]]; then
+            VER="${REF_NAME#v}"
+            TAG="${REF_NAME}"
+            if [[ "$VER" == *-* ]]; then
+              CHANNEL="prerelease"
+              IS_PRE="true"
+              MAKE_LATEST="false"
+              RELEASE_TITLE="Gemdesk ${TAG} (pre-release)"
+              CLEAN_ROLLING="false"
+            else
+              CHANNEL="stable"
+              IS_PRE="false"
+              MAKE_LATEST="true"
+              RELEASE_TITLE="Gemdesk ${TAG}"
+              CLEAN_ROLLING="false"
+            fi
+            PUB="true"
+          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            CHANNEL="${{ inputs.channel || 'stable' }}"
+            VER="${{ inputs.version }}"
+            if [ -z "$VER" ]; then
+              if [ "$CHANNEL" = "prerelease" ]; then
+                VER="${BASE_VER}-pre.${SHORT_SHA}"
+              else
+                VER="${BASE_VER}"
+              fi
+            fi
+            if [ "$CHANNEL" = "prerelease" ]; then
+              TAG="prerelease"
+              IS_PRE="true"
+              MAKE_LATEST="false"
+              RELEASE_TITLE="Gemdesk Pre-release (${VER})"
+              CLEAN_ROLLING="true"
+            else
+              TAG="stable"
+              IS_PRE="false"
+              MAKE_LATEST="true"
+              RELEASE_TITLE="Gemdesk Stable (${VER})"
+              CLEAN_ROLLING="true"
+            fi
+            PUB="${{ inputs.publish_release || 'true' }}"
+          elif [[ "$REF" == "refs/heads/main" ]]; then
+            # main branch => rolling stable release marked as latest
+            VER="${BASE_VER}"
+            CHANNEL="stable"
+            TAG="stable"
+            IS_PRE="false"
+            MAKE_LATEST="true"
+            RELEASE_TITLE="Gemdesk Stable (${VER})"
+            CLEAN_ROLLING="true"
             PUB="true"
           else
-            VER="${{ inputs.version || '0.1.0' }}"
-            TAG="v${VER}"
-            PUB="${{ inputs.publish_release || 'true' }}"
+            # dev / next / beta / nightly branches => rolling pre-release
+            VER="${BASE_VER}-${REF_NAME}.${SHORT_SHA}"
+            CHANNEL="prerelease"
+            TAG="prerelease"
+            IS_PRE="true"
+            MAKE_LATEST="false"
+            RELEASE_TITLE="Gemdesk Pre-release (${REF_NAME} · ${VER})"
+            CLEAN_ROLLING="true"
+            PUB="true"
           fi
-          echo "version=${VER}" >> "$GITHUB_OUTPUT"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "publish=${PUB}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "version=${VER}"
+            echo "channel=${CHANNEL}"
+            echo "tag=${TAG}"
+            echo "is_prerelease=${IS_PRE}"
+            echo "make_latest=${MAKE_LATEST}"
+            echo "title=${RELEASE_TITLE}"
+            echo "clean_rolling=${CLEAN_ROLLING}"
+            echo "publish=${PUB}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Build plan: version=${VER} channel=${CHANNEL} tag=${TAG} prerelease=${IS_PRE} latest=${MAKE_LATEST}"
 
       - name: Install build & runtime dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
+            appstream \
+            binutils \
             python3 \
             python3-venv \
             python3-pip \
@@ -83,6 +170,7 @@ jobs:
       - name: Build AppImage + zsync + SHA256
         env:
           VERSION: ${{ steps.meta.outputs.version }}
+          CHANNEL: ${{ steps.meta.outputs.channel }}
           ARCH: x86_64
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
@@ -90,35 +178,59 @@ jobs:
           ./packaging/build_appimage.sh
           ls -lh dist/
 
-      - name: Smoke-test AppImage (CLI + KRunner D-Bus)
+      - name: Verify AppImage metadata, zsync, and CLI
         env:
           QT_QPA_PLATFORM: offscreen
+          VERSION: ${{ steps.meta.outputs.version }}
+          CHANNEL: ${{ steps.meta.outputs.channel }}
         run: |
-          APP="dist/Gemdesk-${{ steps.meta.outputs.version }}-x86_64.AppImage"
+          APP="dist/Gemdesk-${VERSION}-${CHANNEL}-x86_64.AppImage"
           test -x "$APP"
           test -f "${APP}.zsync"
           test -f "${APP}.sha256"
+          echo "=== Embedded .upd_info ==="
+          readelf -p .upd_info "$APP" | tee /tmp/upd_info.txt
+          grep -q "gh-releases-zsync|" /tmp/upd_info.txt
+          echo "=== zsync header ==="
+          head -n 6 "${APP}.zsync"
+          echo "=== AppImage CLI check ==="
           "$APP" --help >/dev/null
-          echo "AppImage + zsync + sha256 verified!"
+          echo "All checks passed!"
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: gemdesk-appimage-x86_64
+          name: gemdesk-${{ steps.meta.outputs.channel }}-x86_64
           path: |
-            dist/Gemdesk-*.AppImage
-            dist/Gemdesk-*.AppImage.zsync
-            dist/Gemdesk-*.AppImage.sha256
+            dist/Gemdesk-*-x86_64.AppImage
+            dist/Gemdesk-*-x86_64.AppImage.zsync
+            dist/Gemdesk-*-x86_64.AppImage.sha256
+
+      - name: Clean old assets on rolling release tag
+        if: steps.meta.outputs.publish == 'true' && steps.meta.outputs.clean_rolling == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            ASSETS=$(gh release view "$TAG" --repo "${{ github.repository }}" --json assets --jq '.assets[].name')
+            for asset in $ASSETS; do
+              echo "Removing old rolling asset: $asset"
+              gh release delete-asset "$TAG" "$asset" --repo "${{ github.repository }}" --yes || true
+            done
+          fi
 
       - name: Publish GitHub Release
         if: steps.meta.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: Gemdesk ${{ steps.meta.outputs.tag }}
-          make_latest: "true"
+          name: ${{ steps.meta.outputs.title }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ steps.meta.outputs.is_prerelease }}
+          make_latest: ${{ steps.meta.outputs.make_latest }}
           generate_release_notes: true
           files: |
-            dist/Gemdesk-${{ steps.meta.outputs.version }}-x86_64.AppImage
-            dist/Gemdesk-${{ steps.meta.outputs.version }}-x86_64.AppImage.zsync
-            dist/Gemdesk-${{ steps.meta.outputs.version }}-x86_64.AppImage.sha256
+            dist/Gemdesk-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.channel }}-x86_64.AppImage
+            dist/Gemdesk-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.channel }}-x86_64.AppImage.zsync
+            dist/Gemdesk-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.channel }}-x86_64.AppImage.sha256

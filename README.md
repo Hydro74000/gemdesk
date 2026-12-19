@@ -64,7 +64,20 @@ Dans **Configuration du système → Raccourcis → Applications** :
 
 Produit `dist/Gemdesk-0.1.0-x86_64.AppImage` embarquant Python, PySide6/Qt 6, QML, `dbus-python`, GLib et toutes les intégrations KDE (seul `agy-cli` reste externe, et reste mis à jour directement depuis Paramètres → « Mettre à jour agy »).
 
-L'AppImage intègre les métadonnées **zsync** (`gh-releases-zsync|Hydro74000|gemdesk|latest|Gemdesk-*-x86_64.AppImage.zsync`) : compatible directement avec **AppImageUpdate**, **Gear Lever**, **Zap** ou **AM** pour des mises à jour delta automatiques depuis GitHub Releases.
+L'AppImage embarque les métadonnées **AppStream** (`org.gemdesk.metainfo.xml`), `X-AppImage-Version` et les informations **zsync** (`gh-releases-zsync`) : compatible nativement avec **Gear Lever**, **AppImageUpdate**, **Zap** et **AM**.
+
+### Canaux de release & Gear Lever
+
+| Déclencheur | Canal | Fichiers publiés | Statut GitHub | Update info embarquée |
+|---|---|---|---|---|
+| Branche `main` | `stable` | `Gemdesk-<ver>-stable-x86_64.AppImage` + `.zsync` + `.sha256` | Release roulante `stable` (**latest**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest\|Gemdesk-*-stable-x86_64.AppImage.zsync` |
+| Tag `vX.Y.Z` | `stable` | `Gemdesk-X.Y.Z-stable-x86_64.AppImage` + `.zsync` + `.sha256` | Release `vX.Y.Z` (**latest**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest\|Gemdesk-*-stable-x86_64.AppImage.zsync` |
+| Branches `dev`, `next`, `beta`, `nightly` | `prerelease` | `Gemdesk-<ver>-prerelease-x86_64.AppImage` + `.zsync` + `.sha256` | Release roulante `prerelease` (**pre-release**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest-pre\|Gemdesk-*-prerelease-x86_64.AppImage.zsync` |
+| Tag `vX.Y.Z-alpha/beta/rc.*` | `prerelease` | `Gemdesk-X.Y.Z-...-prerelease-x86_64.AppImage` + `.zsync` + `.sha256` | Release `vX.Y.Z-...` (**pre-release**) | `gh-releases-zsync\|Hydro74000\|gemdesk\|latest-pre\|Gemdesk-*-prerelease-x86_64.AppImage.zsync` |
+
+**URLs manuelles Gear Lever (si besoin) :**
+- **Stable** : `https://github.com/Hydro74000/gemdesk/releases/download/stable/Gemdesk-*-stable-x86_64.AppImage`
+- **Pre-release** : `https://github.com/Hydro74000/gemdesk/releases/download/prerelease/Gemdesk-*-prerelease-x86_64.AppImage`
 
 ## Tests
 
