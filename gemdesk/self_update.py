@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import ssl
 import stat
 import subprocess
 import urllib.error
@@ -18,6 +19,42 @@ _VER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
 _ASSET_VER_RE = re.compile(r"Gemdesk-(.+?)(?:-(?:stable|unstable))?-x86_64\.AppImage$")
 _USER_AGENT = "gemdesk-updater/0.2"
 DEFAULT_REPO = "Hydro74000/gemdesk"
+
+_LINUX_CA_BUNDLES = (
+    "/etc/pki/tls/certs/ca-bundle.crt",                    # Fedora / Bazzite / RHEL
+    "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",   # Fedora / RHEL p11-kit
+    "/etc/ssl/certs/ca-certificates.crt",                  # Debian / Ubuntu / Arch
+    "/etc/ssl/ca-bundle.pem",                              # openSUSE
+    "/etc/ssl/cert.pem",                                   # Alpine / generic
+)
+
+
+def resolve_ca_bundle() -> str | None:
+    """Locate a valid system TLS CA bundle across Linux distributions (critical for AppImages)."""
+    for env_key in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"):
+        val = os.environ.get(env_key, "").strip()
+        if val and Path(val).is_file():
+            return val
+    for candidate in _LINUX_CA_BUNDLES:
+        if Path(candidate).is_file():
+            return candidate
+    try:
+        import certifi  # type: ignore[import-not-found]
+
+        cpath = certifi.where()
+        if cpath and Path(cpath).is_file():
+            return cpath
+    except Exception:
+        pass
+    return None
+
+
+def build_ssl_context() -> ssl.SSLContext:
+    """Build a verified TLS SSLContext that works in Ubuntu-built AppImages running on Fedora/Bazzite."""
+    ca_file = resolve_ca_bundle()
+    if ca_file:
+        return ssl.create_default_context(cafile=ca_file)
+    return ssl.create_default_context()
 
 
 @dataclass
@@ -151,7 +188,7 @@ def fetch_latest_release(channel: str = "stable", repo: str = DEFAULT_REPO, time
         headers={"Accept": "application/vnd.github+json", "User-Agent": _USER_AGENT},
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout, context=build_ssl_context()) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         return None, f"HTTP {exc.code} ({exc.reason})"
@@ -214,10 +251,11 @@ def download_and_replace_appimage(
         return False, "Mise à jour automatique disponible uniquement depuis l'AppImage."
 
     expected_sha = release.asset_digest
+    ssl_ctx = build_ssl_context()
     if not expected_sha and release.sha256_url:
         try:
             req = urllib.request.Request(release.sha256_url, headers={"User-Agent": _USER_AGENT})
-            with urllib.request.urlopen(req, timeout=15.0) as resp:
+            with urllib.request.urlopen(req, timeout=15.0, context=ssl_ctx) as resp:
                 expected_sha = parse_sha256_text(resp.read().decode("utf-8", errors="replace"))
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             return False, f"Impossible de récupérer l'empreinte SHA-256 : {exc}"
@@ -228,7 +266,7 @@ def download_and_replace_appimage(
     tmp_path = target.parent / f".{target.name}.update.part"
     try:
         req = urllib.request.Request(release.asset_url, headers={"User-Agent": _USER_AGENT})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx) as resp:
             total = int(resp.headers.get("Content-Length") or 0)
             written = 0
             last_pct = -1

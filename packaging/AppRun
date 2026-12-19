@@ -8,4 +8,20 @@ export PATH="$HOME/.local/bin:$PATH"
 # Preserve system Wayland/X11 & KDE theme hints
 export QT_AUTO_SCREEN_SCALE_FACTOR="${QT_AUTO_SCREEN_SCALE_FACTOR:-1}"
 
+# Ensure OpenSSL/Python inside Ubuntu-built AppImage finds the host distro's CA bundle
+# (e.g. /etc/pki/tls/certs/ca-bundle.crt on Fedora/Bazzite vs /etc/ssl/certs/ca-certificates.crt on Debian/Ubuntu)
+if [ -z "${SSL_CERT_FILE:-}" ]; then
+  for ca in \
+    /etc/pki/tls/certs/ca-bundle.crt \
+    /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
+    /etc/ssl/certs/ca-certificates.crt \
+    /etc/ssl/ca-bundle.pem \
+    /etc/ssl/cert.pem; do
+    if [ -r "$ca" ]; then
+      export SSL_CERT_FILE="$ca"
+      break
+    fi
+  done
+fi
+
 exec "$HERE/usr/bin/gemdesk" "$@"

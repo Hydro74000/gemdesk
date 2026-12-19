@@ -9,6 +9,7 @@ from pathlib import Path
 
 from gemdesk.self_update import (
     appimage_fingerprint,
+    build_ssl_context,
     detect_channel,
     extract_asset_version,
     file_sha256,
@@ -17,6 +18,7 @@ from gemdesk.self_update import (
     parse_github_release,
     parse_sha256_text,
     parse_version_tuple,
+    resolve_ca_bundle,
 )
 
 
@@ -87,6 +89,14 @@ class TestSelfUpdate(unittest.TestCase):
             fp2 = appimage_fingerprint(app)
             self.assertIsNotNone(fp2)
             self.assertNotEqual(fp1, fp2)
+
+    def test_resolve_ca_bundle_and_ssl_context(self) -> None:
+        ca = resolve_ca_bundle()
+        self.assertIsNotNone(ca)
+        assert ca is not None
+        self.assertTrue(Path(ca).is_file())
+        ctx = build_ssl_context()
+        self.assertIsNotNone(ctx)
 
 
 if __name__ == "__main__":
