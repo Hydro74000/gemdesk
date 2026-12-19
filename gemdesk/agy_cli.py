@@ -216,6 +216,63 @@ def delete_conversation(conversation_id: str, agy_binary: str = "agy", timeout: 
     return True, proc.stdout.strip()
 
 
+_SAFE_SID_RE = re.compile(r"^[0-9a-zA-Z_-]{8,80}$")
+_PBTXT_TITLE_RE = re.compile(r'^title\s*:\s*"(?:\\.|[^"\\])*"', re.MULTILINE)
+
+
+def _escape_pbtxt_string(value: str) -> str:
+    return (
+        value.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\r", " ")
+        .replace("\n", " ")
+        .strip()
+    )
+
+
+def rename_conversation(
+    conversation_id: str,
+    new_title: str,
+    *,
+    annotations_dir: Any = None,
+) -> tuple[bool, str]:
+    """Rename a saved agy conversation by updating its annotation .pbtxt file atomically.
+
+    Preserves any other annotation lines (pinned, starred, tags, etc.).
+    """
+    from pathlib import Path
+
+    sid = conversation_id.strip()
+    title = " ".join(new_title.replace("\r", " ").replace("\n", " ").split()).strip()
+    if not _SAFE_SID_RE.match(sid):
+        return False, "ID de conversation invalide."
+    if not title:
+        return False, "Le titre ne peut pas être vide."
+
+    base = Path(annotations_dir) if annotations_dir is not None else (Path.home() / ".gemini" / "antigravity-cli" / "annotations")
+    target = base / f"{sid}.pbtxt"
+    escaped = _escape_pbtxt_string(title)
+    new_line = f'title:"{escaped}"'
+
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        if target.is_file():
+            raw = target.read_text(encoding="utf-8", errors="replace")
+            if _PBTXT_TITLE_RE.search(raw):
+                updated = _PBTXT_TITLE_RE.sub(lambda _: new_line, raw, count=1)
+            else:
+                updated = (new_line + "\n" + raw).strip() + "\n"
+        else:
+            updated = new_line
+
+        tmp = target.with_suffix(".pbtxt.tmp")
+        tmp.write_text(updated, encoding="utf-8")
+        tmp.replace(target)
+        return True, title
+    except OSError as exc:
+        return False, str(exc)
+
+
 def fetch_version(agy_binary: str = "agy", timeout: float = 10.0) -> str:
     try:
         proc = subprocess.run(

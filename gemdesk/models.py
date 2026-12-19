@@ -75,6 +75,17 @@ class ConversationsModel(QAbstractListModel):
             bottom = self.index(len(self._filtered) - 1, 0)
             self.dataChanged.emit(top, bottom, [self.ActiveRole])
 
+    def rename_item(self, session_id: str, new_title: str) -> bool:
+        updated = False
+        for item in self._all:
+            if item.get("id") == session_id:
+                item["title"] = new_title
+                updated = True
+                break
+        if updated:
+            self._apply_filter()
+        return updated
+
     def _apply_filter(self) -> None:
         self.beginResetModel()
         if not self._query:

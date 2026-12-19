@@ -5,7 +5,14 @@ from __future__ import annotations
 import json
 import unittest
 
-from gemdesk.agy_cli import parse_auth_status, parse_conversations_output, parse_models_output, parse_usage_json, run_agy_update
+from gemdesk.agy_cli import (
+    parse_auth_status,
+    parse_conversations_output,
+    parse_models_output,
+    parse_usage_json,
+    rename_conversation,
+    run_agy_update,
+)
 
 
 class TestAgyCli(unittest.TestCase):
@@ -88,6 +95,29 @@ class TestAgyCli(unittest.TestCase):
         ok2, email2, _ = parse_auth_status("Not signed in.", 1)
         self.assertFalse(ok2)
         self.assertEqual(email2, "")
+
+    def test_rename_conversation_pbtxt(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ann_dir = Path(tmp)
+            sid = "18b154d9-f7d3-426e-a1bc-baf631b40d2e"
+            p = ann_dir / f"{sid}.pbtxt"
+            p.write_text('title:"Old Title"\npinned:true\n', encoding="utf-8")
+
+            ok, title = rename_conversation(sid, 'Mon "Nouveau" Titre', annotations_dir=ann_dir)
+            self.assertTrue(ok)
+            self.assertEqual(title, 'Mon "Nouveau" Titre')
+            content = p.read_text(encoding="utf-8")
+            self.assertIn('title:"Mon \\"Nouveau\\" Titre"', content)
+            self.assertIn("pinned:true", content)
+
+            # Reject path traversal and empty titles
+            ok_bad, _ = rename_conversation("../evil", "Title", annotations_dir=ann_dir)
+            self.assertFalse(ok_bad)
+            ok_empty, _ = rename_conversation(sid, "   ", annotations_dir=ann_dir)
+            self.assertFalse(ok_empty)
 
 
 if __name__ == "__main__":

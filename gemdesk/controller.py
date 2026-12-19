@@ -21,6 +21,7 @@ from .agy_cli import (
     fetch_version,
     login_agy,
     logout_agy,
+    rename_conversation,
     run_agy_update,
 )
 from .config import Settings, add_recent_project, load_kde_palette, load_settings, save_settings
@@ -705,10 +706,17 @@ class GemdeskController(QObject):
             current = str(opt.get("currentValue", ""))
             if oid == "model" and options:
                 self._model_options = [{"value": str(o.get("value", "")), "name": str(o.get("name", ""))} for o in options]
-                self._current_model = current or self._current_model
+                # Prefer user's last-used model if saved; otherwise adopt server/Google default.
+                if self._settings.default_model:
+                    self._current_model = self._settings.default_model
+                elif current:
+                    self._current_model = current
             elif oid == "thought_level" and options:
                 self._effort_options = [{"value": str(o.get("value", "")), "name": str(o.get("name", ""))} for o in options]
-                self._current_effort = current or self._current_effort
+                if self._settings.default_effort:
+                    self._current_effort = self._settings.default_effort
+                elif current:
+                    self._current_effort = current
             elif oid == "mode" and options:
                 self._mode_options = [
                     {
@@ -775,6 +783,18 @@ class GemdeskController(QObject):
         threading.Thread(target=worker, daemon=True, name="gemdesk-del-sess").start()
         if session_id == self._current_session_id:
             self.newConversation()
+
+    @Slot(str, str, result=bool)
+    def renameConversation(self, session_id: str, new_title: str) -> bool:
+        ok, res = rename_conversation(session_id, new_title)
+        if not ok:
+            self.errorToast.emit("Renommage impossible", res)
+            return False
+        self._conversations_model.rename_item(session_id, res)
+        if session_id == self._current_session_id:
+            self._current_session_title = res
+            self.currentSessionChanged.emit()
+        return True
 
     @Slot(str)
     def setProjectDirectory(self, path_or_url: str) -> None:

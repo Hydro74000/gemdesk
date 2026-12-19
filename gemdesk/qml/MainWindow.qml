@@ -79,6 +79,62 @@ ApplicationWindow {
     }
 
     Dialog {
+        id: renameDialog
+        title: "Renommer la conversation"
+        width: 420
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        standardButtons: Dialog.Cancel | Dialog.Ok
+
+        property string targetSessionId: ""
+
+        function openFor(sessionId, currentTitle) {
+            targetSessionId = sessionId
+            renameField.text = currentTitle
+            open()
+            Qt.callLater(function() {
+                renameField.forceActiveFocus()
+                renameField.selectAll()
+            })
+        }
+
+        onAccepted: {
+            if (targetSessionId && renameField.text.trim()) {
+                backend.renameConversation(targetSessionId, renameField.text.trim())
+            }
+        }
+
+        background: Rectangle {
+            radius: 10
+            color: backend.theme.card
+            border.color: backend.theme.border
+            border.width: 1
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 8
+            Text {
+                text: "Nouveau titre :"
+                color: backend.theme.textMuted
+                font.pixelSize: 12
+            }
+            TextField {
+                id: renameField
+                Layout.fillWidth: true
+                color: backend.theme.text
+                font.pixelSize: 13
+                onAccepted: renameDialog.accept()
+                background: Rectangle {
+                    radius: 6
+                    color: backend.theme.surface
+                    border.color: renameField.activeFocus ? backend.theme.accent : backend.theme.border
+                    border.width: 1
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: installDialog
         title: "Installer l'intégration KDE ?"
         width: 460
@@ -385,6 +441,27 @@ ApplicationWindow {
                                 visible: itemMouse.containsMouse || convItem.isActive
                                 implicitWidth: 22
                                 implicitHeight: 22
+                                text: "✎"
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Renommer"
+                                onClicked: renameDialog.openFor(convItem.sessionId, convItem.title)
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: backend.theme.textMuted
+                                    font.pixelSize: 12
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                background: Rectangle {
+                                    radius: 4
+                                    color: parent.hovered ? backend.theme.accentSoft : "transparent"
+                                }
+                            }
+
+                            ToolButton {
+                                visible: itemMouse.containsMouse || convItem.isActive
+                                implicitWidth: 22
+                                implicitHeight: 22
                                 text: "×"
                                 ToolTip.visible: hovered
                                 ToolTip.text: "Supprimer"
@@ -406,7 +483,7 @@ ApplicationWindow {
                         MouseArea {
                             id: itemMouse
                             anchors.fill: parent
-                            anchors.rightMargin: 28
+                            anchors.rightMargin: 54
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: backend.openConversation(convItem.sessionId)
@@ -596,6 +673,15 @@ ApplicationWindow {
                                 font.pixelSize: 14
                                 font.weight: Font.DemiBold
                                 elide: Text.ElideRight
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: backend.currentSessionId ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onDoubleClicked: {
+                                        if (backend.currentSessionId) {
+                                            renameDialog.openFor(backend.currentSessionId, backend.currentSessionTitle)
+                                        }
+                                    }
+                                }
                             }
                             Text {
                                 text: backend.statusText
