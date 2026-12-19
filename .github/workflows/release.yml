@@ -54,6 +54,9 @@ jobs:
             python3 \
             python3-venv \
             python3-pip \
+            python3-gi \
+            python3-dbus \
+            gir1.2-glib-2.0 \
             libdbus-1-dev \
             libdbus-glib-1-2 \
             libglib2.0-dev \
@@ -73,9 +76,9 @@ jobs:
 
       - name: Prepare PyInstaller venv
         run: |
-          python3 -m venv .build/venv
+          python3 -m venv --system-site-packages .build/venv
           .build/venv/bin/pip install --upgrade pip wheel setuptools
-          .build/venv/bin/pip install PySide6 dbus-python PyGObject pyinstaller
+          .build/venv/bin/pip install PySide6 pyinstaller
 
       - name: Build AppImage + zsync + SHA256
         env:
