@@ -33,6 +33,7 @@ from .desktop_helpers import (
 )
 from .installer import check_integrations_status, install_integrations
 from .markdown_fmt import markdown_to_qt_html
+from .memory import create_memory_entry, delete_memory_entry, list_memory_entries, save_memory_entry, allowed_memory_roots
 from .models import ConversationsModel, MessagesModel
 
 
@@ -86,6 +87,7 @@ class GemdeskController(QObject):
     agyUpdateChanged = Signal()
     integrationsChanged = Signal()
     accountChanged = Signal()
+    memoryChanged = Signal()
     tierNameChanged = Signal()
     errorToast = Signal(str, str)
 
@@ -103,6 +105,9 @@ class GemdeskController(QObject):
         self._account_email = ""
         self._account_switching = False
         self._account_status = ""
+        self._memory_entries: list[dict[str, Any]] = []
+        self._memory_token_total = 0
+        self._memory_status = ""
         self._tier_name = ""
 
         self._connected = False
@@ -465,6 +470,18 @@ class GemdeskController(QObject):
     @Property(str, notify=accountChanged)
     def accountStatus(self) -> str:
         return self._account_status
+
+    @Property("QVariantList", notify=memoryChanged)
+    def memoryEntries(self) -> list[dict[str, Any]]:
+        return self._memory_entries
+
+    @Property(int, notify=memoryChanged)
+    def memoryTokenTotal(self) -> int:
+        return self._memory_token_total
+
+    @Property(str, notify=memoryChanged)
+    def memoryStatus(self) -> str:
+        return self._memory_status
 
     @Property(str, notify=tierNameChanged)
     def tierName(self) -> str:
@@ -1360,6 +1377,82 @@ class GemdeskController(QObject):
             self.connectedChanged.emit()
             self._set_status("Non connecté")
             self.errorToast.emit("Compte Google", self._account_status)
+
+    # ── Memory / rules / knowledge manager ────────────────────────────────
+
+    @Slot()
+    def refreshMemory(self) -> None:
+        self._memory_entries = list_memory_entries(self._current_cwd)
+        self._memory_token_total = sum(int(e.get("tokenEstimate", 0)) for e in self._memory_entries)
+        self.memoryChanged.emit()
+
+    @Slot(str, str, str, str, str, bool, result=bool)
+    def saveMemoryEntry(
+        self,
+        path: str,
+        body: str,
+        trigger: str,
+        description: str,
+        globs: str,
+        requires_frontmatter: bool,
+    ) -> bool:
+        ok, res = save_memory_entry(
+            path,
+            body,
+            trigger=trigger,
+            description=description,
+            globs=globs,
+            requires_frontmatter=requires_frontmatter,
+            allowed_roots=allowed_memory_roots(self._current_cwd),
+        )
+        if ok:
+            self._memory_status = f"Enregistré : {Path(res).name}"
+            self.refreshMemory()
+            return True
+        self._memory_status = f"Erreur : {res}"
+        self.memoryChanged.emit()
+        self.errorToast.emit("Mémoire — Erreur", res)
+        return False
+
+    @Slot(str, str, str, str, str, str, str, result=str)
+    def createMemoryEntry(
+        self,
+        scope: str,
+        kind: str,
+        name: str,
+        trigger: str,
+        description: str,
+        globs: str,
+        body: str,
+    ) -> str:
+        ok, path, msg = create_memory_entry(
+            scope,
+            kind,
+            name,
+            self._current_cwd,
+            trigger=trigger,
+            description=description,
+            globs=globs,
+            body=body,
+        )
+        self._memory_status = msg
+        if ok:
+            self.refreshMemory()
+            return path
+        self.memoryChanged.emit()
+        self.errorToast.emit("Mémoire — Erreur", msg)
+        return ""
+
+    @Slot(str, result=bool)
+    def deleteMemoryEntry(self, path: str) -> bool:
+        ok, msg = delete_memory_entry(path, cwd=self._current_cwd)
+        self._memory_status = msg
+        if ok:
+            self.refreshMemory()
+            return True
+        self.memoryChanged.emit()
+        self.errorToast.emit("Mémoire — Erreur", msg)
+        return False
 
     # ── Usage & Models ────────────────────────────────────────────────────
 

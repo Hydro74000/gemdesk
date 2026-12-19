@@ -74,6 +74,10 @@ ApplicationWindow {
         id: settingsDialog
     }
 
+    MemoryDialog {
+        id: memoryDialog
+    }
+
     Dialog {
         id: installDialog
         title: "Installer l'intégration KDE ?"
@@ -502,6 +506,21 @@ ApplicationWindow {
                         ToolTip.visible: hovered
                         ToolTip.text: "Actualiser les conversations"
                         onClicked: backend.refreshConversations()
+                        contentItem: Text {
+                            text: parent.text
+                            color: backend.theme.text
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+
+                    ToolButton {
+                        implicitWidth: 32
+                        implicitHeight: 32
+                        text: "🧠"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Mémoire & Règles agy (Système + Projet)"
+                        onClicked: memoryDialog.open()
                         contentItem: Text {
                             text: parent.text
                             color: backend.theme.text
