@@ -63,7 +63,6 @@ Window {
 
     Rectangle {
         id: container
-        anchors.fill: backend.hudExpanded ? parent : undefined
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -72,14 +71,15 @@ Window {
         border.color: backend.theme.accent
         border.width: 1.5
         implicitHeight: col.implicitHeight + 20
+        height: backend.hudExpanded ? parent.height : implicitHeight
 
         ColumnLayout {
             id: col
-            anchors.fill: backend.hudExpanded ? parent : undefined
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.margins: 10
+            height: backend.hudExpanded ? Math.max(0, parent.height - 20) : implicitHeight
             spacing: 8
 
             // ── Draggable header (visible in expanded floating chat mode) ──
