@@ -237,10 +237,58 @@ Window {
                 }
             }
 
+            // ── Compact queued messages strip (HUD) ──
+            Rectangle {
+                Layout.fillWidth: true
+                visible: backend.queuedCount > 0
+                radius: 8
+                color: backend.theme.surfaceAlt
+                border.color: backend.theme.accent
+                border.width: 1
+                implicitHeight: hudQueueCol.implicitHeight + 10
+
+                ColumnLayout {
+                    id: hudQueueCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 5
+                    spacing: 4
+
+                    Repeater {
+                        model: backend.queuedMessages
+                        RowLayout {
+                            Layout.fillWidth: true
+                            required property int index
+                            required property var modelData
+                            spacing: 6
+                            Text {
+                                Layout.fillWidth: true
+                                text: "En file #" + (index + 1) + " : " + (modelData.text || "(Pièce jointe)")
+                                color: backend.theme.text
+                                font.pixelSize: 11
+                                elide: Text.ElideRight
+                            }
+                            Button {
+                                implicitHeight: 22
+                                text: "Pousser"
+                                onClicked: backend.pushQueuedNow(modelData.id)
+                            }
+                            ToolButton {
+                                implicitWidth: 20
+                                implicitHeight: 20
+                                text: "×"
+                                onClicked: backend.removeQueuedMessage(modelData.id)
+                            }
+                        }
+                    }
+                }
+            }
+
             // ── Status / recording line ──
             RowLayout {
                 Layout.fillWidth: true
-                visible: (backend.isRecording && backend.recordingTarget === "hud") || backend.hudBusy
+                visible: (backend.isRecording && backend.recordingTarget === "hud") || backend.hudBusy || backend.busy
                 spacing: 8
                 Text {
                     Layout.fillWidth: true

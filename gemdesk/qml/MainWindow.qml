@@ -36,6 +36,13 @@ ApplicationWindow {
         backend.sendPrompt(txt)
     }
 
+    function sendCurrentPromptImmediate() {
+        var txt = promptInput.text.trim()
+        if (!txt && backend.attachments.length === 0) return
+        promptInput.text = ""
+        backend.sendPromptImmediate(txt)
+    }
+
     Connections {
         target: backend
         function onScrollToBottom() {
@@ -397,6 +404,8 @@ ApplicationWindow {
                         required property string title
                         required property string cwd
                         required property bool isActive
+                        required property bool isBusy
+                        required property int queuedCount
 
                         width: convList.width
                         height: 46
@@ -408,6 +417,14 @@ ApplicationWindow {
                             anchors.leftMargin: 10
                             anchors.rightMargin: 6
                             spacing: 6
+
+                            Rectangle {
+                                visible: convItem.isBusy
+                                width: 7
+                                height: 7
+                                radius: 4
+                                color: backend.theme.accent
+                            }
 
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -422,10 +439,28 @@ ApplicationWindow {
                                 }
                                 Text {
                                     Layout.fillWidth: true
-                                    text: convItem.cwd ? convItem.cwd.split("/").pop() : ""
-                                    color: backend.theme.textMuted
+                                    text: (convItem.isBusy ? "En cours · " : "") + (convItem.cwd ? convItem.cwd.split("/").pop() : "")
+                                    color: convItem.isBusy ? backend.theme.accent : backend.theme.textMuted
                                     font.pixelSize: 10
                                     elide: Text.ElideLeft
+                                }
+                            }
+
+                            Rectangle {
+                                visible: convItem.queuedCount > 0
+                                radius: 6
+                                color: backend.theme.accentSoft
+                                border.color: backend.theme.accent
+                                border.width: 1
+                                implicitWidth: qBadgeLbl.implicitWidth + 8
+                                implicitHeight: 16
+                                Text {
+                                    id: qBadgeLbl
+                                    anchors.centerIn: parent
+                                    text: "+" + convItem.queuedCount
+                                    color: backend.theme.accent
+                                    font.pixelSize: 9
+                                    font.weight: Font.Bold
                                 }
                             }
 
@@ -1153,6 +1188,142 @@ ApplicationWindow {
                             }
                         }
 
+                        // Queued messages waiting for the active turn to finish (with instant push option)
+                        Rectangle {
+                            Layout.fillWidth: true
+                            visible: backend.queuedCount > 0
+                            radius: 8
+                            color: backend.theme.surfaceAlt
+                            border.color: backend.theme.accent
+                            border.width: 1
+                            implicitHeight: queueCol.implicitHeight + 12
+
+                            ColumnLayout {
+                                id: queueCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.margins: 6
+                                spacing: 5
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "File d'attente (" + backend.queuedCount + ") — envoyé dès la fin du tour"
+                                        color: backend.theme.accent
+                                        font.pixelSize: 10
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
+
+                                Repeater {
+                                    model: backend.queuedMessages
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        required property int index
+                                        required property var modelData
+                                        radius: 6
+                                        color: backend.theme.surface
+                                        border.color: backend.theme.border
+                                        border.width: 1
+                                        implicitHeight: qRow.implicitHeight + 10
+
+                                        RowLayout {
+                                            id: qRow
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.leftMargin: 8
+                                            anchors.rightMargin: 6
+                                            spacing: 6
+
+                                            Text {
+                                                text: "#" + (index + 1)
+                                                color: backend.theme.textMuted
+                                                font.pixelSize: 10
+                                                font.weight: Font.Bold
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: (modelData.text || "(Pièce jointe)")
+                                                    + (modelData.attachmentCount > 0 ? (" [" + modelData.attachmentCount + " PJ]") : "")
+                                                color: backend.theme.text
+                                                font.pixelSize: 11
+                                                maximumLineCount: 2
+                                                elide: Text.ElideRight
+                                                wrapMode: Text.Wrap
+                                            }
+
+                                            Button {
+                                                implicitHeight: 24
+                                                text: "Pousser"
+                                                ToolTip.visible: hovered
+                                                ToolTip.text: "Pousser immédiatement dans le tour en cours"
+                                                onClicked: backend.pushQueuedNow(modelData.id)
+                                                background: Rectangle {
+                                                    radius: 5
+                                                    color: parent.hovered ? backend.theme.accentHover : backend.theme.accentSoft
+                                                    border.color: backend.theme.accent
+                                                    border.width: 1
+                                                }
+                                                contentItem: Text {
+                                                    text: parent.text
+                                                    color: parent.hovered ? "#ffffff" : backend.theme.accent
+                                                    font.pixelSize: 10
+                                                    font.weight: Font.DemiBold
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
+                                                }
+                                            }
+
+                                            ToolButton {
+                                                implicitWidth: 22
+                                                implicitHeight: 22
+                                                text: "✎"
+                                                ToolTip.visible: hovered
+                                                ToolTip.text: "Remettre dans la zone de saisie"
+                                                onClicked: {
+                                                    var restored = backend.popQueuedToEditor(modelData.id)
+                                                    if (restored) {
+                                                        promptInput.text = promptInput.text
+                                                            ? (promptInput.text + "\n" + restored)
+                                                            : restored
+                                                        promptInput.forceActiveFocus()
+                                                    }
+                                                }
+                                                contentItem: Text {
+                                                    text: parent.text
+                                                    color: backend.theme.textMuted
+                                                    font.pixelSize: 11
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
+                                                }
+                                            }
+
+                                            ToolButton {
+                                                implicitWidth: 22
+                                                implicitHeight: 22
+                                                text: "×"
+                                                ToolTip.visible: hovered
+                                                ToolTip.text: "Retirer de la file"
+                                                onClicked: backend.removeQueuedMessage(modelData.id)
+                                                contentItem: Text {
+                                                    text: parent.text
+                                                    color: backend.theme.textMuted
+                                                    font.pixelSize: 13
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         // Prompt textarea
                         ScrollView {
                             Layout.fillWidth: true
@@ -1161,7 +1332,9 @@ ApplicationWindow {
 
                             TextArea {
                                 id: promptInput
-                                placeholderText: "Écrivez à Gemini… (Entrée pour envoyer, Maj+Entrée pour une ligne)"
+                                placeholderText: backend.busy
+                                    ? "Réponse en cours… Entrée : mettre en file · Ctrl+Entrée : pousser immédiatement"
+                                    : "Écrivez à Gemini… (Entrée pour envoyer, Maj+Entrée pour une ligne)"
                                 placeholderTextColor: backend.theme.textMuted
                                 color: backend.theme.text
                                 wrapMode: TextEdit.Wrap
@@ -1172,6 +1345,9 @@ ApplicationWindow {
                                 Keys.onReturnPressed: (event) => {
                                     if (event.modifiers & Qt.ShiftModifier) {
                                         event.accepted = false
+                                    } else if (backend.busy && (event.modifiers & Qt.ControlModifier)) {
+                                        event.accepted = true
+                                        win.sendCurrentPromptImmediate()
                                     } else {
                                         event.accepted = true
                                         win.sendCurrentPrompt()
@@ -1251,6 +1427,51 @@ ApplicationWindow {
                                 contentItem: Text {
                                     text: parent.text
                                     color: "#ffffff"
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
+
+                            Button {
+                                visible: backend.busy && (promptInput.text.trim().length > 0 || backend.attachments.length > 0)
+                                text: "Pousser"
+                                enabled: backend.connected
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Pousser immédiatement dans le tour en cours (Ctrl+Entrée)"
+                                onClicked: win.sendCurrentPromptImmediate()
+                                background: Rectangle {
+                                    radius: 8
+                                    color: parent.hovered ? backend.theme.accentSoft : backend.theme.surfaceAlt
+                                    border.color: backend.theme.accent
+                                    border.width: 1
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: backend.theme.accent
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
+
+                            Button {
+                                visible: backend.busy
+                                text: "En file"
+                                enabled: backend.connected && (promptInput.text.trim().length > 0 || backend.attachments.length > 0)
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Ajouter à la file d'attente (Entrée)"
+                                onClicked: win.sendCurrentPrompt()
+                                background: Rectangle {
+                                    radius: 8
+                                    color: !parent.enabled ? backend.theme.surfaceAlt
+                                         : (parent.hovered ? backend.theme.accentHover : backend.theme.accent)
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: parent.enabled ? "#ffffff" : backend.theme.textMuted
                                     font.pixelSize: 12
                                     font.weight: Font.DemiBold
                                     horizontalAlignment: Text.AlignHCenter

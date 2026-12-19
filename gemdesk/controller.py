@@ -113,6 +113,7 @@ class GemdeskController(QObject):
     appUpdateChanged = Signal()
     requestRestart = Signal()
     tierNameChanged = Signal()
+    queueChanged = Signal()
     errorToast = Signal(str, str)
 
     def __init__(self, settings: Settings | None = None, parent: QObject | None = None) -> None:
@@ -160,6 +161,8 @@ class GemdeskController(QObject):
         self._stream_dirty_row = -1
         self._stream_scroll_pending = False
         self._last_stream_kind = ""
+        self._session_states: dict[str, dict[str, Any]] = {}
+        self._queue_seq = 0
 
         self._model_options: list[dict[str, str]] = []
         self._effort_options: list[dict[str, str]] = [
@@ -351,6 +354,10 @@ class GemdeskController(QObject):
         self._busy = False
         self._hud_busy = False
         self._hud_turn_active = False
+        for st in self._session_states.values():
+            st["busy"] = False
+            st["inflight"] = 0
+        self._sync_conversation_badges()
         self.connectedChanged.emit()
         self.busyChanged.emit()
         self.hudStateChanged.emit()
@@ -386,7 +393,60 @@ class GemdeskController(QObject):
 
     @Property(bool, notify=busyChanged)
     def busy(self) -> bool:
-        return self._busy
+        return self._is_session_busy(self._current_session_id)
+
+    @Property("QVariantList", notify=queueChanged)
+    def queuedMessages(self) -> list[dict[str, Any]]:
+        st = self._session_states.get(self._current_session_id)
+        return list(st.get("queue") or []) if st else []
+
+    @Property(int, notify=queueChanged)
+    def queuedCount(self) -> int:
+        return len(self.queuedMessages)
+
+    def _get_session_state(self, sid: str) -> dict[str, Any]:
+        st = self._session_states.get(sid)
+        if st is None:
+            st = {
+                "busy": False,
+                "inflight": 0,
+                "cancelled": False,
+                "status": "Prêt",
+                "messages": [],
+                "active_row": -1,
+                "last_stream_kind": "",
+                "queue": [],
+            }
+            self._session_states[sid] = st
+        return st
+
+    def _is_session_busy(self, sid: str) -> bool:
+        if not sid:
+            return False
+        return bool(self._session_states.get(sid, {}).get("busy", False))
+
+    def _sync_conversation_badges(self) -> None:
+        busy_ids = {sid for sid, st in self._session_states.items() if st.get("busy")}
+        queued_counts = {
+            sid: len(st.get("queue") or [])
+            for sid, st in self._session_states.items()
+            if st.get("queue")
+        }
+        self._conversations_model.set_runtime_badges(busy_ids, queued_counts)
+
+    def _snapshot_current_session(self) -> None:
+        """Persist active session's live messages in memory before switching away (never cancels)."""
+        self._stream_flush_timer.stop()
+        self._flush_stream_updates()
+        sid = self._current_session_id
+        if not sid:
+            return
+        st = self._session_states.get(sid)
+        if st and (st.get("busy") or st.get("queue")):
+            st["messages"] = self._messages_model.snapshot()
+            st["active_row"] = self._active_assistant_row
+            st["last_stream_kind"] = self._last_stream_kind
+            st["status"] = self._status_text
 
     @Property(str, notify=statusTextChanged)
     def statusText(self) -> str:
@@ -644,6 +704,7 @@ class GemdeskController(QObject):
     @Slot()
     @Slot(str)
     def newConversation(self, cwd: str = "") -> None:
+        self._snapshot_current_session()
         target_cwd = cwd.strip() or self._current_cwd or str(Path.home())
         target_path = Path(target_cwd).expanduser()
         if not target_path.exists():
@@ -660,6 +721,8 @@ class GemdeskController(QObject):
             self._current_session_id = ""
             self._current_session_title = "Nouvelle conversation"
             self.currentSessionChanged.emit()
+            self.busyChanged.emit()
+            self.queueChanged.emit()
             return
 
         self._set_status("Création d'une session…")
@@ -689,12 +752,15 @@ class GemdeskController(QObject):
         self._current_session_title = "Nouvelle conversation"
         self._current_cwd = cwd
         self._active_assistant_row = -1
+        self._last_stream_kind = ""
         self._loading_session = False
         self._replay_events = []
         self._messages_model.clear()
         self._conversations_model.set_active(sid)
         self.currentSessionChanged.emit()
         self.currentCwdChanged.emit()
+        self.busyChanged.emit()
+        self.queueChanged.emit()
         self._set_status("Prêt")
         self._apply_preferred_defaults_async(sid)
 
@@ -762,23 +828,55 @@ class GemdeskController(QObject):
     def openConversation(self, session_id: str) -> None:
         if not session_id or not self._connected:
             return
+        if session_id == self._current_session_id and not self._loading_session:
+            return
+
+        # Preserve any running/queued session in memory — NEVER cancel on switch.
+        self._snapshot_current_session()
+
         meta = next((c for c in self._conversations_model.raw_items() if c["id"] == session_id), None)
         cwd = (meta or {}).get("cwd") or self._current_cwd or str(Path.home())
         title = (meta or {}).get("title") or session_id[:8]
-        self._messages_model.clear()
-        self._active_assistant_row = -1
         self._session_gen += 1
         gen = self._session_gen
-        self._loading_session = True
-        self._replay_events = []
         self._stream_dirty_row = -1
         self._stream_flush_timer.stop()
         self._current_session_id = session_id
         self._current_session_title = title
         self._current_cwd = cwd
         self._conversations_model.set_active(session_id)
+
+        # If this session is actively running or has queued turns in memory, restore live state instantly.
+        live = self._session_states.get(session_id)
+        if live and (live.get("busy") or live.get("queue")) and live.get("messages"):
+            self._loading_session = False
+            self._replay_events = []
+            msgs = live["messages"]
+            active_row = int(live.get("active_row", -1))
+            if 0 <= active_row < len(msgs) and msgs[active_row].get("rawText"):
+                msgs[active_row]["htmlText"] = self._render_markdown(msgs[active_row]["rawText"])
+            self._messages_model.replace_all(msgs)
+            self._active_assistant_row = active_row
+            self._last_stream_kind = str(live.get("last_stream_kind", ""))
+            self._busy = bool(live.get("busy", False))
+            self.currentSessionChanged.emit()
+            self.currentCwdChanged.emit()
+            self.busyChanged.emit()
+            self.queueChanged.emit()
+            self._set_status(str(live.get("status") or ("Génération…" if self._busy else "Prêt")))
+            self.scrollToBottom.emit()
+            return
+
+        self._messages_model.clear()
+        self._active_assistant_row = -1
+        self._last_stream_kind = ""
+        self._busy = False
+        self._loading_session = True
+        self._replay_events = []
         self.currentSessionChanged.emit()
         self.currentCwdChanged.emit()
+        self.busyChanged.emit()
+        self.queueChanged.emit()
         self._set_status("Chargement de la conversation…")
 
         def worker() -> None:
@@ -929,6 +1027,8 @@ class GemdeskController(QObject):
     def deleteConversation(self, session_id: str) -> None:
         if not session_id:
             return
+        self._session_states.pop(session_id, None)
+        self._sync_conversation_badges()
 
         def worker() -> None:
             ok, msg = delete_conversation(session_id, self._settings.agy_binary)
@@ -1010,12 +1110,28 @@ class GemdeskController(QObject):
     def setMode(self, value: str) -> None:
         self._set_config("mode", value)
 
-    # ── Prompting & Streaming ─────────────────────────────────────────────
+    # ── Prompting, Queueing & Streaming ───────────────────────────────────
+
+    def _enqueue_prompt(self, session_id: str, prompt_text: str, attachments: list[dict[str, str]]) -> dict[str, Any]:
+        st = self._get_session_state(session_id)
+        self._queue_seq += 1
+        item = {
+            "id": f"q{self._queue_seq}",
+            "text": prompt_text,
+            "attachments": list(attachments),
+            "attachmentCount": len(attachments),
+            "timestamp": datetime.now().strftime("%H:%M"),
+        }
+        st["queue"].append(item)
+        self._sync_conversation_badges()
+        if session_id == self._current_session_id:
+            self.queueChanged.emit()
+        return item
 
     @Slot(str)
     def sendPrompt(self, text: str) -> None:
         prompt_text = text.strip()
-        if (not prompt_text and not self._attachments) or self._busy:
+        if not prompt_text and not self._attachments:
             return
         if not self._connected:
             self.errorToast.emit("Hors ligne", "Connexion à agy acp requise.")
@@ -1028,12 +1144,97 @@ class GemdeskController(QObject):
         if not self._current_session_id:
             self._create_and_send(prompt_text, attachments, is_hud=False)
             return
+        if self._is_session_busy(self._current_session_id):
+            self._enqueue_prompt(self._current_session_id, prompt_text, attachments)
+            return
         self._dispatch_prompt(self._current_session_id, prompt_text, attachments, is_hud=False)
+
+    @Slot(str)
+    def sendPromptImmediate(self, text: str) -> None:
+        """Send a prompt immediately, pushing it straight into an active run if busy."""
+        prompt_text = text.strip()
+        if not prompt_text and not self._attachments:
+            return
+        if not self._connected:
+            self.errorToast.emit("Hors ligne", "Connexion à agy acp requise.")
+            return
+
+        attachments = list(self._attachments)
+        self._attachments.clear()
+        self.attachmentsChanged.emit()
+
+        if not self._current_session_id:
+            self._create_and_send(prompt_text, attachments, is_hud=False)
+            return
+        is_busy = self._is_session_busy(self._current_session_id)
+        self._dispatch_prompt(
+            self._current_session_id,
+            prompt_text,
+            attachments,
+            is_hud=False,
+            immediate_push=is_busy,
+        )
+
+    @Slot(str)
+    def pushQueuedNow(self, item_id: str) -> None:
+        """Pop a queued message and push it immediately into the running session."""
+        sid = self._current_session_id
+        if not sid or not self._connected:
+            return
+        st = self._session_states.get(sid)
+        if not st:
+            return
+        queue: list[dict[str, Any]] = st["queue"]
+        idx = next((i for i, q in enumerate(queue) if q.get("id") == item_id), -1)
+        if idx < 0:
+            return
+        item = queue.pop(idx)
+        self.queueChanged.emit()
+        self._sync_conversation_badges()
+        self._dispatch_prompt(
+            sid,
+            str(item.get("text") or ""),
+            list(item.get("attachments") or []),
+            is_hud=False,
+            immediate_push=bool(st.get("busy")),
+        )
+
+    @Slot(str)
+    def removeQueuedMessage(self, item_id: str) -> None:
+        sid = self._current_session_id
+        st = self._session_states.get(sid) if sid else None
+        if not st:
+            return
+        before = len(st["queue"])
+        st["queue"] = [q for q in st["queue"] if q.get("id") != item_id]
+        if len(st["queue"]) != before:
+            self.queueChanged.emit()
+            self._sync_conversation_badges()
+
+    @Slot(str, result=str)
+    def popQueuedToEditor(self, item_id: str) -> str:
+        sid = self._current_session_id
+        st = self._session_states.get(sid) if sid else None
+        if not st:
+            return ""
+        queue: list[dict[str, Any]] = st["queue"]
+        idx = next((i for i, q in enumerate(queue) if q.get("id") == item_id), -1)
+        if idx < 0:
+            return ""
+        item = queue.pop(idx)
+        for att in item.get("attachments") or []:
+            if not any(a["path"] == att["path"] for a in self._attachments):
+                self._attachments.append(att)
+        if item.get("attachments"):
+            self.attachmentsChanged.emit()
+        self.queueChanged.emit()
+        self._sync_conversation_badges()
+        return str(item.get("text") or "")
 
     @Slot(str)
     def sendHudPrompt(self, text: str) -> None:
         prompt_text = text.strip()
-        if (not prompt_text and not self._hud_attachments) or self._hud_busy:
+        if not prompt_text and not self._hud_attachments:
             return
         if not self._connected:
             self._hud_status = "Hors ligne"
@@ -1041,6 +1242,14 @@ class GemdeskController(QObject):
             return
         attachments = list(self._hud_attachments)
         self._hud_attachments.clear()
+
+        if self._current_session_id and self._is_session_busy(self._current_session_id):
+            self._enqueue_prompt(self._current_session_id, prompt_text, attachments)
+            self._hud_expanded = True
+            self._hud_status = "Ajouté à la file d'attente"
+            self.hudStateChanged.emit()
+            return
+
         self._hud_response_raw = ""
         self._hud_response_html = ""
         self._hud_busy = True
@@ -1077,37 +1286,88 @@ class GemdeskController(QObject):
         attachments: list[dict[str, str]],
         *,
         is_hud: bool,
+        immediate_push: bool = False,
     ) -> None:
         now_str = datetime.now().strftime("%H:%M")
-        self._messages_model.append_message(
-            "user",
-            prompt_text or "(Pièce jointe)",
-            attachments=attachments,
-            timestamp=now_str,
-        )
-        self._active_assistant_row = self._messages_model.append_message(
-            "assistant",
-            "",
-            thought_expanded=self._settings.show_thinking_expanded,
-            timestamp=now_str,
-            streaming=True,
-        )
-        if not self._current_session_title or self._current_session_title == "Nouvelle conversation":
-            snippet = (prompt_text or "Pièce jointe").splitlines()[0][:56]
-            self._current_session_title = snippet
-            self.currentSessionChanged.emit()
+        st = self._get_session_state(session_id)
+        st["busy"] = True
+        st["inflight"] = int(st.get("inflight", 0)) + 1
+        st["cancelled"] = False
+        st["status"] = "Envoi immédiat…" if immediate_push else "Génération…"
 
-        self._busy = True
-        self._last_stream_kind = ""
-        self._hud_turn_active = is_hud
-        if is_hud:
-            self._hud_session_id = session_id
-            self._hud_busy = True
-            self._hud_status = "Génération…"
-            self.hudStateChanged.emit()
-        self.busyChanged.emit()
-        self._set_status("Génération…")
-        self.scrollToBottom.emit()
+        is_current = session_id == self._current_session_id
+        if is_current:
+            if immediate_push and self._active_assistant_row >= 0:
+                self._stream_flush_timer.stop()
+                self._flush_stream_updates()
+                self._messages_model.set_streaming(self._active_assistant_row, False)
+            self._messages_model.append_message(
+                "user",
+                prompt_text or "(Pièce jointe)",
+                attachments=attachments,
+                timestamp=now_str,
+            )
+            self._active_assistant_row = self._messages_model.append_message(
+                "assistant",
+                "",
+                thought_expanded=self._settings.show_thinking_expanded,
+                timestamp=now_str,
+                streaming=True,
+            )
+            if not self._current_session_title or self._current_session_title == "Nouvelle conversation":
+                snippet = (prompt_text or "Pièce jointe").splitlines()[0][:56]
+                self._current_session_title = snippet
+                self.currentSessionChanged.emit()
+
+            self._busy = True
+            self._last_stream_kind = ""
+            st["active_row"] = self._active_assistant_row
+            st["last_stream_kind"] = ""
+            self._hud_turn_active = is_hud
+            if is_hud:
+                self._hud_session_id = session_id
+                self._hud_busy = True
+                self._hud_status = "Génération…"
+                self.hudStateChanged.emit()
+            self.busyChanged.emit()
+            self._set_status(st["status"])
+            self.scrollToBottom.emit()
+        else:
+            msgs: list[dict[str, Any]] = st["messages"]
+            if immediate_push and 0 <= st["active_row"] < len(msgs):
+                msgs[st["active_row"]]["streaming"] = False
+            msgs.append(
+                {
+                    "role": "user",
+                    "rawText": prompt_text or "(Pièce jointe)",
+                    "htmlText": "",
+                    "thought": "",
+                    "thoughtExpanded": False,
+                    "toolCalls": [],
+                    "planSteps": [],
+                    "attachments": list(attachments),
+                    "timestamp": now_str,
+                    "streaming": False,
+                }
+            )
+            msgs.append(
+                {
+                    "role": "assistant",
+                    "rawText": "",
+                    "htmlText": "",
+                    "thought": "",
+                    "thoughtExpanded": self._settings.show_thinking_expanded,
+                    "toolCalls": [],
+                    "planSteps": [],
+                    "attachments": [],
+                    "timestamp": now_str,
+                    "streaming": True,
+                }
+            )
+            st["active_row"] = len(msgs) - 1
+            st["last_stream_kind"] = ""
+
+        self._sync_conversation_badges()
 
         blocks: list[dict[str, Any]] = []
         for att in attachments:
@@ -1128,11 +1388,15 @@ class GemdeskController(QObject):
     def cancelPrompt(self) -> None:
         sid = self._current_session_id
         if sid and self._connected:
+            st = self._session_states.get(sid)
+            if st is not None:
+                st["cancelled"] = True
+                st["status"] = "Annulation…"
             try:
                 self._acp.session_cancel(sid)
             except AcpError:
                 pass
-        self._permission_queue.clear()
+        self._permission_queue = [p for p in self._permission_queue if p.get("sessionId") != sid]
         self.pendingPermissionChanged.emit()
         self._set_status("Annulation…")
 
@@ -1149,9 +1413,82 @@ class GemdeskController(QObject):
             self._stream_scroll_pending = False
             self.scrollToBottom.emit()
 
+    def _apply_background_update(self, st: dict[str, Any], update: dict[str, Any]) -> None:
+        """Apply an ACP session/update to a background running session without touching visible UI."""
+        kind = str(update.get("sessionUpdate", ""))
+        msgs: list[dict[str, Any]] = st["messages"]
+
+        def ensure_row() -> dict[str, Any]:
+            row = int(st.get("active_row", -1))
+            if not (0 <= row < len(msgs)):
+                msgs.append(
+                    {
+                        "role": "assistant",
+                        "rawText": "",
+                        "htmlText": "",
+                        "thought": "",
+                        "thoughtExpanded": self._settings.show_thinking_expanded,
+                        "toolCalls": [],
+                        "planSteps": [],
+                        "attachments": [],
+                        "timestamp": "",
+                        "streaming": True,
+                    }
+                )
+                row = len(msgs) - 1
+                st["active_row"] = row
+            return msgs[row]
+
+        if kind == "agent_message_chunk":
+            content = update.get("content") or {}
+            text = str(content.get("text", "")) if isinstance(content, dict) else ""
+            if text:
+                msg = ensure_row()
+                if (
+                    msg["rawText"]
+                    and st.get("last_stream_kind") not in ("", "agent_message_chunk")
+                    and not msg["rawText"].endswith("\n")
+                    and not text.startswith("\n")
+                ):
+                    msg["rawText"] += "\n\n"
+                msg["rawText"] += text
+                st["last_stream_kind"] = kind
+        elif kind == "agent_thought_chunk":
+            content = update.get("content") or {}
+            text = str(content.get("text", "")) if isinstance(content, dict) else ""
+            if text:
+                msg = ensure_row()
+                msg["thought"] += text
+                st["last_stream_kind"] = kind
+        elif kind in ("tool_call", "tool_call_update", "plan"):
+            st["last_stream_kind"] = kind
+            steps = extract_plan_steps(update)
+            if steps is not None:
+                msg = ensure_row()
+                msg["planSteps"] = steps
+                in_prog = next((s["title"] for s in steps if s.get("status") == "in_progress"), "")
+                if in_prog:
+                    st["status"] = in_prog
+                return
+            if kind == "plan" or is_update_steps_call(update):
+                return
+            msg = ensure_row()
+            tc_id = str(update.get("toolCallId", ""))
+            calls: list[dict[str, Any]] = msg["toolCalls"]
+            existing = next((c for c in calls if c.get("id") == tc_id), None)
+            updated = update_tool_call_entry(existing, update)
+            if existing is None:
+                calls.append(updated)
+            title = str(update.get("title") or "")
+            if title:
+                st["status"] = f"Outil : {title.splitlines()[0][:80]}"
+
     @Slot(str, object)
     def _handle_acp_update(self, session_id: str, update: dict[str, Any]) -> None:
         if session_id and self._current_session_id and session_id != self._current_session_id:
+            bg = self._session_states.get(session_id)
+            if bg and bg.get("busy"):
+                self._apply_background_update(bg, update)
             return
 
         # Batch all replayed notifications during session/load (avoids O(N²) QML churn)
@@ -1161,7 +1498,7 @@ class GemdeskController(QObject):
 
         kind = str(update.get("sessionUpdate", ""))
 
-        if kind == "user_message_chunk" and not self._busy:
+        if kind == "user_message_chunk" and not self._is_session_busy(self._current_session_id):
             content = update.get("content") or {}
             text = str(content.get("text", "")) if isinstance(content, dict) else ""
             if text:
@@ -1263,24 +1600,68 @@ class GemdeskController(QObject):
 
     @Slot(str, object, str)
     def _handle_prompt_done(self, session_id: str, res: dict[str, Any], error: str) -> None:
-        self._stream_flush_timer.stop()
-        self._flush_stream_updates()
-        if self._active_assistant_row >= 0:
-            self._messages_model.set_streaming(self._active_assistant_row, False)
-            if error:
-                self._messages_model.append_text_chunk(self._active_assistant_row, f"\n\n> **Erreur :** {error}")
-        self._busy = False
-        self._last_stream_kind = ""
-        was_hud = self._hud_turn_active
-        self._hud_turn_active = False
-        self._hud_busy = False
-        self._hud_status = f"Erreur : {error}" if error else "Terminé"
-        self.busyChanged.emit()
-        self.hudStateChanged.emit()
-        self._set_status("Prêt" if not error else "Erreur")
+        st = self._session_states.get(session_id)
+        if st is not None:
+            st["inflight"] = max(0, int(st.get("inflight", 1)) - 1)
+            if st["inflight"] > 0:
+                # Another immediate-pushed prompt is still running in this session.
+                return
+            st["busy"] = False
 
-        if self._settings.notifications and self._settings.notify_on_finish and not self._main_window_active and not was_hud:
-            preview = self._messages_model.raw_text(self._active_assistant_row)[:140]
+        is_current = (not session_id) or (session_id == self._current_session_id)
+        was_hud = self._hud_turn_active and (not session_id or session_id == self._hud_session_id)
+        preview = ""
+
+        if is_current:
+            self._stream_flush_timer.stop()
+            self._flush_stream_updates()
+            if self._active_assistant_row >= 0:
+                self._messages_model.set_streaming(self._active_assistant_row, False)
+                if error:
+                    self._messages_model.append_text_chunk(self._active_assistant_row, f"\n\n> **Erreur :** {error}")
+                preview = self._messages_model.raw_text(self._active_assistant_row)[:140]
+            self._busy = False
+            self._last_stream_kind = ""
+            if was_hud:
+                self._hud_turn_active = False
+                self._hud_busy = False
+                self._hud_status = f"Erreur : {error}" if error else "Terminé"
+                self.hudStateChanged.emit()
+            self.busyChanged.emit()
+            self._set_status("Prêt" if not error else "Erreur")
+        elif st is not None:
+            msgs = st["messages"]
+            row = int(st.get("active_row", -1))
+            if 0 <= row < len(msgs):
+                msgs[row]["streaming"] = False
+                if error:
+                    msgs[row]["rawText"] += f"\n\n> **Erreur :** {error}"
+                if msgs[row].get("rawText"):
+                    msgs[row]["htmlText"] = self._render_markdown(msgs[row]["rawText"])
+                preview = str(msgs[row].get("rawText") or "")[:140]
+            st["status"] = "Erreur" if error else "Prêt"
+            st["last_stream_kind"] = ""
+
+        # Auto-drain next queued message for this session unless cancelled or errored
+        if st is not None and st.get("queue") and not st.get("cancelled") and not error:
+            nxt = st["queue"].pop(0)
+            if is_current:
+                self.queueChanged.emit()
+            self._dispatch_prompt(
+                session_id,
+                str(nxt.get("text") or ""),
+                list(nxt.get("attachments") or []),
+                is_hud=False,
+            )
+            return
+
+        # Prune finished idle background session state so reopening loads fresh from disk
+        if st is not None and not is_current and not st.get("busy") and not st.get("queue"):
+            self._session_states.pop(session_id, None)
+
+        self._sync_conversation_badges()
+
+        if self._settings.notifications and self._settings.notify_on_finish and (not self._main_window_active or not is_current) and not was_hud:
             notify(
                 "Gemdesk — Réponse prête",
                 error or preview or "La tâche est terminée.",

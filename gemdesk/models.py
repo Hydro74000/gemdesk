@@ -13,6 +13,8 @@ class ConversationsModel(QAbstractListModel):
     CwdRole = Qt.ItemDataRole.UserRole + 3
     UpdatedAtRole = Qt.ItemDataRole.UserRole + 4
     ActiveRole = Qt.ItemDataRole.UserRole + 5
+    BusyRole = Qt.ItemDataRole.UserRole + 6
+    QueuedCountRole = Qt.ItemDataRole.UserRole + 7
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -20,6 +22,8 @@ class ConversationsModel(QAbstractListModel):
         self._filtered: list[dict[str, Any]] = []
         self._query: str = ""
         self._active_id: str = ""
+        self._busy_ids: set[str] = set()
+        self._queued_counts: dict[str, int] = {}
 
     def roleNames(self) -> dict[int, QByteArray]:
         return {
@@ -28,6 +32,8 @@ class ConversationsModel(QAbstractListModel):
             self.CwdRole: QByteArray(b"cwd"),
             self.UpdatedAtRole: QByteArray(b"updatedAt"),
             self.ActiveRole: QByteArray(b"isActive"),
+            self.BusyRole: QByteArray(b"isBusy"),
+            self.QueuedCountRole: QByteArray(b"queuedCount"),
         }
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
@@ -47,6 +53,10 @@ class ConversationsModel(QAbstractListModel):
             return item.get("updatedAt", "")
         if role == self.ActiveRole:
             return item.get("id", "") == self._active_id
+        if role == self.BusyRole:
+            return item.get("id", "") in self._busy_ids
+        if role == self.QueuedCountRole:
+            return self._queued_counts.get(item.get("id", ""), 0)
         return None
 
     def raw_items(self) -> list[dict[str, Any]]:
@@ -74,6 +84,18 @@ class ConversationsModel(QAbstractListModel):
             top = self.index(0, 0)
             bottom = self.index(len(self._filtered) - 1, 0)
             self.dataChanged.emit(top, bottom, [self.ActiveRole])
+
+    def set_runtime_badges(self, busy_ids: set[str], queued_counts: dict[str, int]) -> None:
+        new_busy = set(busy_ids)
+        new_queued = {k: v for k, v in queued_counts.items() if v > 0}
+        if new_busy == self._busy_ids and new_queued == self._queued_counts:
+            return
+        self._busy_ids = new_busy
+        self._queued_counts = new_queued
+        if self._filtered:
+            top = self.index(0, 0)
+            bottom = self.index(len(self._filtered) - 1, 0)
+            self.dataChanged.emit(top, bottom, [self.BusyRole, self.QueuedCountRole])
 
     def rename_item(self, session_id: str, new_title: str) -> bool:
         updated = False
@@ -271,6 +293,10 @@ class MessagesModel(QAbstractListModel):
         self.beginResetModel()
         self._items = list(items)
         self.endResetModel()
+
+    def snapshot(self) -> list[dict[str, Any]]:
+        """Return a shallow list copy of current message dicts for background session persistence."""
+        return [dict(item, toolCalls=list(item.get("toolCalls") or []), planSteps=list(item.get("planSteps") or []), attachments=list(item.get("attachments") or [])) for item in self._items]
 
     def append_message(
         self,

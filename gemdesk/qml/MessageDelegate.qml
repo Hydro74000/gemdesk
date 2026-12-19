@@ -20,24 +20,18 @@ Item {
     readonly property bool compactSteps: backend.settingsMap.compact_tool_steps !== false
     property bool stepsExpanded: false
     property bool rawToolsExpanded: false
-    property bool liveThoughtMuted: false
-    readonly property bool liveThoughtPeeking: !root.isUser
-        && root.streaming
-        && !root.htmlText
-        && !root.thoughtExpanded
-        && !root.liveThoughtMuted
-        && Boolean(root.thought)
-    readonly property string liveThoughtTail: {
-        var t = (root.thought || "").trim()
-        if (t.length <= 520) return t
-        var cut = t.slice(t.length - 520)
-        var nl = cut.indexOf("\n")
-        if (nl >= 0 && nl < 120) cut = cut.slice(nl + 1)
-        else {
-            var sp = cut.indexOf(" ")
-            if (sp >= 0 && sp < 40) cut = cut.slice(sp + 1)
+    readonly property string latestThoughtLine: {
+        var t = (root.thought || "").replace(/\r\n/g, "\n").trim()
+        if (!t) return ""
+        var lines = t.split("\n")
+        for (var i = lines.length - 1; i >= 0; i--) {
+            var ln = lines[i].trim()
+            if (ln.length > 0) {
+                ln = ln.replace(/^[#>*\-\s]+/, "").replace(/\*\*/g, "").replace(/`/g, "").trim()
+                if (ln.length > 0) return ln
+            }
         }
-        return "… " + cut.trim()
+        return ""
     }
 
     readonly property var stepsSummary: {
@@ -210,37 +204,61 @@ Item {
                 }
             }
 
-            // Collapsible thinking block (auto-peeks live reasoning while streaming before final answer)
+            // Collapsible thinking block with live 1-line reflection ticker even when collapsed
             Rectangle {
                 Layout.fillWidth: true
                 visible: !root.isUser && Boolean(root.thought)
                 radius: 8
                 color: backend.theme.surfaceAlt
-                border.color: root.liveThoughtPeeking ? backend.theme.accent : backend.theme.border
+                border.color: (root.streaming && !root.htmlText) ? backend.theme.accent : backend.theme.border
                 border.width: 1
-                implicitHeight: thoughtCol.implicitHeight + 14
+                implicitHeight: thoughtCol.implicitHeight + 12
 
                 ColumnLayout {
                     id: thoughtCol
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.margins: 7
+                    anchors.margins: 6
                     spacing: 6
 
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
+
+                        Rectangle {
+                            visible: root.streaming && !root.htmlText
+                            width: 6
+                            height: 6
+                            radius: 3
+                            color: backend.theme.accent
+                        }
+
                         Text {
-                            text: (root.thoughtExpanded || root.liveThoughtPeeking ? "▾ " : "▸ ")
-                                + (root.liveThoughtPeeking ? "Raisonnement en cours…" : "Raisonnement")
-                            color: root.liveThoughtPeeking ? backend.theme.accent : backend.theme.textMuted
+                            text: (root.thoughtExpanded ? "▾ " : "▸ ") + "Raisonnement"
+                            color: (root.streaming && !root.htmlText) ? backend.theme.accent : backend.theme.textMuted
                             font.pixelSize: 11
                             font.weight: Font.Medium
                         }
-                        Item { Layout.fillWidth: true }
+
                         Text {
-                            text: (root.thoughtExpanded || root.liveThoughtPeeking) ? "Masquer" : "Afficher"
+                            Layout.fillWidth: true
+                            visible: !root.thoughtExpanded && Boolean(root.latestThoughtLine)
+                            text: "· " + root.latestThoughtLine
+                            color: (root.streaming && !root.htmlText) ? backend.theme.text : backend.theme.textMuted
+                            font.pixelSize: 11
+                            font.italic: true
+                            maximumLineCount: 1
+                            elide: Text.ElideRight
+                        }
+
+                        Item {
+                            Layout.fillWidth: true
+                            visible: root.thoughtExpanded || !Boolean(root.latestThoughtLine)
+                        }
+
+                        Text {
+                            text: root.thoughtExpanded ? "Masquer" : "Déplier"
                             color: backend.theme.textMuted
                             font.pixelSize: 10
                         }
@@ -248,11 +266,10 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        visible: root.thoughtExpanded || root.liveThoughtPeeking
-                        text: root.thoughtExpanded ? root.thought.trim() : root.liveThoughtTail
+                        visible: root.thoughtExpanded
+                        text: root.thought.trim()
                         color: backend.theme.textMuted
                         font.pixelSize: 11
-                        font.italic: root.liveThoughtPeeking && !root.thoughtExpanded
                         lineHeight: 1.38
                         wrapMode: Text.Wrap
                     }
@@ -264,16 +281,7 @@ Item {
                     anchors.top: parent.top
                     height: 28
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (root.thoughtExpanded) {
-                            backend.toggleThought(root.index)
-                        } else if (root.liveThoughtPeeking) {
-                            root.liveThoughtMuted = true
-                        } else {
-                            root.liveThoughtMuted = false
-                            backend.toggleThought(root.index)
-                        }
-                    }
+                    onClicked: backend.toggleThought(root.index)
                 }
             }
 

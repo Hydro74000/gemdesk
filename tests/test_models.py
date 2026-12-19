@@ -98,6 +98,89 @@ class TestConversationsModel(unittest.TestCase):
         steps = extract_plan_steps(upd)
         self.assertEqual(steps, [{"title": "Step 1", "status": "done"}, {"title": "Step 2", "status": "in_progress"}])
 
+    def test_switch_conversation_does_not_cancel_and_buffers_background(self) -> None:
+        import sys
+        from unittest.mock import MagicMock
+        from PySide6.QtCore import QCoreApplication
+        from gemdesk.controller import GemdeskController
+
+        _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
+        ctrl = GemdeskController()
+        ctrl._connected = True
+        ctrl._acp = MagicMock()
+        ctrl._conversations_model.set_items(
+            [
+                {"id": "s1", "title": "Conv 1", "cwd": "/tmp", "updatedAt": "2026-12-19T20:00:00Z"},
+                {"id": "s2", "title": "Conv 2", "cwd": "/tmp", "updatedAt": "2026-12-19T19:00:00Z"},
+            ]
+        )
+        ctrl._current_session_id = "s1"
+        ctrl._messages_model.append_message("user", "Run long task")
+        ctrl._active_assistant_row = ctrl._messages_model.append_message("assistant", "Starting...", streaming=True)
+        st1 = ctrl._get_session_state("s1")
+        st1["busy"] = True
+        st1["inflight"] = 1
+        ctrl._sync_conversation_badges()
+
+        # Switch away from busy s1 -> s2 must NOT call session_cancel
+        ctrl.openConversation("s2")
+        ctrl._acp.session_cancel.assert_not_called()
+        self.assertFalse(ctrl.busy)
+        self.assertTrue(ctrl._is_session_busy("s1"))
+
+        # Background updates for s1 are captured while viewing s2
+        ctrl._handle_acp_update("s1", {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "Thinking bg"}})
+        ctrl._handle_acp_update("s1", {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "More output"}})
+
+        # Switch back to s1 -> restores live messages instantly without calling session_load
+        ctrl._acp.session_load.reset_mock()
+        ctrl.openConversation("s1")
+        ctrl._acp.session_load.assert_not_called()
+        self.assertTrue(ctrl.busy)
+        self.assertIn("More output", ctrl._messages_model.raw_text(ctrl._active_assistant_row))
+
+    def test_message_queue_enqueue_edit_remove_and_auto_drain(self) -> None:
+        import sys
+        from unittest.mock import MagicMock
+        from PySide6.QtCore import QCoreApplication
+        from gemdesk.controller import GemdeskController
+
+        _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
+        ctrl = GemdeskController()
+        ctrl._connected = True
+        ctrl._acp = MagicMock()
+        ctrl._current_session_id = "s1"
+        st1 = ctrl._get_session_state("s1")
+        st1["busy"] = True
+        st1["inflight"] = 1
+
+        # Sending while busy queues instead of dropping
+        ctrl.sendPrompt("Follow-up 1")
+        ctrl.sendPrompt("Follow-up 2")
+        ctrl.sendPrompt("Follow-up 3")
+        self.assertEqual(ctrl.queuedCount, 3)
+        self.assertEqual([q["text"] for q in ctrl.queuedMessages], ["Follow-up 1", "Follow-up 2", "Follow-up 3"])
+
+        # Pop to editor & remove
+        restored = ctrl.popQueuedToEditor(ctrl.queuedMessages[1]["id"])
+        self.assertEqual(restored, "Follow-up 2")
+        ctrl.removeQueuedMessage(ctrl.queuedMessages[1]["id"])
+        self.assertEqual([q["text"] for q in ctrl.queuedMessages], ["Follow-up 1"])
+
+        # Pushing queued now dispatches immediately via _dispatch_prompt
+        dispatched: list[tuple[str, str, bool]] = []
+        ctrl._dispatch_prompt = lambda sid, txt, atts, *, is_hud, immediate_push=False: dispatched.append((sid, txt, immediate_push))
+        ctrl.pushQueuedNow(ctrl.queuedMessages[0]["id"])
+        self.assertEqual(ctrl.queuedCount, 0)
+        self.assertEqual(dispatched, [("s1", "Follow-up 1", True)])
+
+        # Queue another and verify auto-drain when active prompt finishes
+        ctrl.sendPrompt("Auto next")
+        self.assertEqual(ctrl.queuedCount, 1)
+        ctrl._handle_prompt_done("s1", {"stopReason": "end_turn"}, "")
+        self.assertEqual(ctrl.queuedCount, 0)
+        self.assertEqual(dispatched[-1], ("s1", "Auto next", False))
+
 
 if __name__ == "__main__":
     unittest.main()
