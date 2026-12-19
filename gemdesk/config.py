@@ -186,24 +186,27 @@ def load_kde_palette(kdeglobals_path: Path | None = None) -> dict[str, Any]:
     is_dark = _luminance(window_bg) < 0.5
 
     if is_dark:
+        # Deep neutral dark hierarchy (GitHub/VS Code Dark inspired) so cards stay
+        # calm and darker than inline code pills, avoiding washed-out slate grays
+        # and stark black cutouts. Still inherits KDE accent & semantic colors.
         defaults = {
-            "windowBg": window_bg,
-            "surface": get("Colors:View", "BackgroundNormal", "#181a1f"),
-            "surfaceAlt": get("Colors:View", "BackgroundAlternate", "#262a33"),
-            "sidebar": "#1b1e24",
-            "card": "#252932",
-            "cardHover": "#2d323e",
-            "border": "#363c48",
-            "text": get("Colors:Window", "ForegroundNormal", "#eff0f1"),
-            "textMuted": get("Colors:Window", "ForegroundInactive", "#a1a9b1"),
+            "windowBg": "#11141a",
+            "surface": "#0e1116",
+            "surfaceAlt": "#1c212b",
+            "sidebar": "#13171e",
+            "card": "#161a22",
+            "cardHover": "#212734",
+            "border": "#2a313e",
+            "text": "#e6edf3",
+            "textMuted": "#9aa5b4",
             "accent": get("Colors:Window", "ForegroundActive", "#3daee9"),
             "accentHover": get("Colors:Window", "DecorationHover", "#55a1cd"),
-            "accentSoft": "#1f3a4d",
+            "accentSoft": "#1a2f45",
             "success": get("Colors:Window", "ForegroundPositive", "#27ae60"),
             "warning": get("Colors:Window", "ForegroundNeutral", "#f67400"),
             "danger": get("Colors:Window", "ForegroundNegative", "#da4453"),
-            "userBubble": "#243b55",
-            "codeBg": "#14161b",
+            "userBubble": "#1b2e44",
+            "codeBg": "#242a36",
         }
     else:
         defaults = {

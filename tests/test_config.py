@@ -34,7 +34,9 @@ class TestConfig(unittest.TestCase):
             )
             pal = load_kde_palette(kdeglobals)
             self.assertTrue(pal["isDark"])
-            self.assertEqual(pal["windowBg"], "#24272c")
+            self.assertEqual(pal["windowBg"], "#11141a")
+            self.assertEqual(pal["card"], "#161a22")
+            self.assertEqual(pal["codeBg"], "#242a36")
             self.assertEqual(pal["accent"], "#3daee9")
 
     def test_kde_palette_light(self) -> None:
