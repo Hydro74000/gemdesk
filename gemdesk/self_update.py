@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Callable
 
 _VER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
-_ASSET_VER_RE = re.compile(r"Gemdesk-(.+)-(stable|unstable)-x86_64\.AppImage$")
+_ASSET_VER_RE = re.compile(r"Gemdesk-(.+?)(?:-(?:stable|unstable))?-x86_64\.AppImage$")
 _USER_AGENT = "gemdesk-updater/0.2"
 DEFAULT_REPO = "Hydro74000/gemdesk"
 
@@ -110,21 +110,12 @@ def parse_github_release(data: dict, channel: str) -> ReleaseInfo | None:
 
     app_asset = None
     sha_asset = None
-    suffix = f"-{channel}-x86_64.AppImage"
     for a in assets:
         name = str(a.get("name") or "")
-        if name.endswith(suffix):
+        if name.endswith("-x86_64.AppImage"):
             app_asset = a
-        elif name.endswith(suffix + ".sha256"):
+        elif name.endswith("-x86_64.AppImage.sha256"):
             sha_asset = a
-    # Fallback to any x86_64 AppImage if channel suffix missing (e.g. legacy v0.1.0)
-    if app_asset is None:
-        for a in assets:
-            name = str(a.get("name") or "")
-            if name.endswith("-x86_64.AppImage"):
-                app_asset = a
-            elif name.endswith("-x86_64.AppImage.sha256"):
-                sha_asset = a
 
     if app_asset is None:
         return None

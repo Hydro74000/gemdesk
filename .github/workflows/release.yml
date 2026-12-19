@@ -185,7 +185,7 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
           CHANNEL: ${{ steps.meta.outputs.channel }}
         run: |
-          APP="dist/Gemdesk-${VERSION}-${CHANNEL}-x86_64.AppImage"
+          APP="dist/Gemdesk-${VERSION}-x86_64.AppImage"
           test -x "$APP"
           test -f "${APP}.zsync"
           test -f "${APP}.sha256"
@@ -232,6 +232,6 @@ jobs:
           make_latest: ${{ steps.meta.outputs.make_latest }}
           generate_release_notes: true
           files: |
-            dist/Gemdesk-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.channel }}-x86_64.AppImage
-            dist/Gemdesk-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.channel }}-x86_64.AppImage.zsync
-            dist/Gemdesk-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.channel }}-x86_64.AppImage.sha256
+            dist/Gemdesk-${{ steps.meta.outputs.version }}-x86_64.AppImage
+            dist/Gemdesk-${{ steps.meta.outputs.version }}-x86_64.AppImage.zsync
+            dist/Gemdesk-${{ steps.meta.outputs.version }}-x86_64.AppImage.sha256

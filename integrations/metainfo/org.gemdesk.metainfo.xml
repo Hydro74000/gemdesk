@@ -44,7 +44,7 @@
   <releases>
     <release version="__VERSION__" date="__DATE__">
       <description>
-        <p>Release Gemdesk __VERSION__ (__CHANNEL__).</p>
+        <p>Release Gemdesk __VERSION__.</p>
       </description>
     </release>
   </releases>

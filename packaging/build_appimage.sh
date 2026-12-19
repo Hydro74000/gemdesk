@@ -33,7 +33,7 @@ fi
 BUILD_DIR="$ROOT_DIR/.build"
 APPDIR="$BUILD_DIR/AppDir"
 DIST_DIR="$ROOT_DIR/dist"
-OUT_BASENAME="Gemdesk-${VERSION}-${CHANNEL}-${ARCH}.AppImage"
+OUT_BASENAME="Gemdesk-${VERSION}-${ARCH}.AppImage"
 OUT_IMAGE="$DIST_DIR/${OUT_BASENAME}"
 OUT_ZSYNC="${OUT_IMAGE}.zsync"
 OUT_SHA="${OUT_IMAGE}.sha256"
@@ -43,7 +43,7 @@ APPIMAGETOOL="$CACHE_DIR/appimagetool-${ARCH}.AppImage"
 GITHUB_REPO="${GITHUB_REPOSITORY:-Hydro74000/gemdesk}"
 REPO_OWNER="${GITHUB_REPO%%/*}"
 REPO_NAME="${GITHUB_REPO#*/}"
-UPDATE_INFO="gh-releases-zsync|${REPO_OWNER}|${REPO_NAME}|${UPDATE_TAG}|Gemdesk-*-${CHANNEL}-${ARCH}.AppImage.zsync"
+UPDATE_INFO="gh-releases-zsync|${REPO_OWNER}|${REPO_NAME}|${UPDATE_TAG}|Gemdesk-*-${ARCH}.AppImage.zsync"
 
 mkdir -p "$BUILD_DIR" "$DIST_DIR" "$CACHE_DIR"
 
@@ -79,11 +79,10 @@ cp "$ROOT_DIR/integrations/desktop/org.gemdesk.desktop" "$APPDIR/org.gemdesk.app
 printf '\nX-AppImage-Version=%s\n' "$VERSION" >> "$APPDIR/org.gemdesk.app.desktop"
 cp "$APPDIR/org.gemdesk.app.desktop" "$APPDIR/usr/share/applications/org.gemdesk.app.desktop"
 
-# AppStream metadata stamped with version, date, and channel.
+# AppStream metadata stamped with version and date (channel-agnostic).
 sed \
   -e "s/__VERSION__/${VERSION}/g" \
   -e "s/__DATE__/${BUILD_DATE}/g" \
-  -e "s/__CHANNEL__/${CHANNEL}/g" \
   "$ROOT_DIR/integrations/metainfo/org.gemdesk.metainfo.xml" \
   > "$APPDIR/usr/share/metainfo/org.gemdesk.app.appdata.xml"
 

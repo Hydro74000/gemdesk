@@ -58,6 +58,8 @@ class TestSelfUpdate(unittest.TestCase):
         self.assertEqual(rel.version, "0.2.0-devel.a798b72")
         self.assertEqual(rel.asset_digest, "a" * 64)
         self.assertEqual(extract_asset_version(rel.asset_name), "0.2.0-devel.a798b72")
+        self.assertEqual(extract_asset_version("Gemdesk-0.2.0-devel.a798b72-x86_64.AppImage"), "0.2.0-devel.a798b72")
+        self.assertEqual(extract_asset_version("Gemdesk-0.2.0-x86_64.AppImage"), "0.2.0")
 
         self.assertFalse(is_release_update_available(rel, "0.2.0", current_digest="a" * 64))
         self.assertTrue(is_release_update_available(rel, "0.2.0", current_digest="b" * 64))
