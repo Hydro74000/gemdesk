@@ -34,6 +34,7 @@ from .desktop_helpers import (
 from .installer import check_integrations_status, install_integrations
 from .markdown_fmt import markdown_to_qt_html
 from .memory import create_memory_entry, delete_memory_entry, list_memory_entries, save_memory_entry, allowed_memory_roots
+from .self_update import appimage_fingerprint, spawn_replacement_process
 from .models import ConversationsModel, MessagesModel
 
 
@@ -88,6 +89,8 @@ class GemdeskController(QObject):
     integrationsChanged = Signal()
     accountChanged = Signal()
     memoryChanged = Signal()
+    appUpdateChanged = Signal()
+    requestRestart = Signal()
     tierNameChanged = Signal()
     errorToast = Signal(str, str)
 
@@ -108,6 +111,8 @@ class GemdeskController(QObject):
         self._memory_entries: list[dict[str, Any]] = []
         self._memory_token_total = 0
         self._memory_status = ""
+        self._initial_appimage_fp = appimage_fingerprint()
+        self._app_update_ready = False
         self._tier_name = ""
 
         self._connected = False
@@ -194,6 +199,13 @@ class GemdeskController(QObject):
         self._usage_timer.timeout.connect(self.refreshUsage)
         self._usage_timer.start(max(30, self._settings.usage_refresh_seconds) * 1000)
 
+        # Watch AppImage file for replacement (e.g., Gear Lever / AppImageUpdate)
+        self._appimage_timer = QTimer(self)
+        self._appimage_timer.setInterval(30_000)
+        self._appimage_timer.timeout.connect(self._check_appimage_update)
+        if self._initial_appimage_fp is not None:
+            self._appimage_timer.start()
+
         self._main_window_active = False
 
     def _make_acp_client(self) -> AcpClient:
@@ -228,6 +240,7 @@ class GemdeskController(QObject):
 
     def shutdown(self) -> None:
         self._usage_timer.stop()
+        self._appimage_timer.stop()
         self._rec_timer.stop()
         if self._recorder.is_recording:
             self._recorder.cancel()
@@ -482,6 +495,10 @@ class GemdeskController(QObject):
     @Property(str, notify=memoryChanged)
     def memoryStatus(self) -> str:
         return self._memory_status
+
+    @Property(bool, notify=appUpdateChanged)
+    def appUpdateReady(self) -> bool:
+        return self._app_update_ready
 
     @Property(str, notify=tierNameChanged)
     def tierName(self) -> str:
@@ -1453,6 +1470,29 @@ class GemdeskController(QObject):
         self.memoryChanged.emit()
         self.errorToast.emit("Mémoire — Erreur", msg)
         return False
+
+    # ── AppImage self-update watcher ──────────────────────────────────────
+
+    def _check_appimage_update(self) -> None:
+        if self._app_update_ready or self._initial_appimage_fp is None:
+            return
+        fp = appimage_fingerprint()
+        if fp is not None and fp != self._initial_appimage_fp:
+            self._app_update_ready = True
+            self._appimage_timer.stop()
+            self.appUpdateChanged.emit()
+            if self._settings.notifications:
+                notify(
+                    "Gemdesk mis à jour",
+                    "Une nouvelle version de l'AppImage a été détectée. Cliquez sur Redémarrer pour l'appliquer.",
+                )
+
+    @Slot()
+    def restartForUpdate(self) -> None:
+        if spawn_replacement_process():
+            self.requestRestart.emit()
+        else:
+            self.errorToast.emit("Redémarrage impossible", "Relancez Gemdesk manuellement.")
 
     # ── Usage & Models ────────────────────────────────────────────────────
 

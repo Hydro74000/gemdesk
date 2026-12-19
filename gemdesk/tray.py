@@ -106,6 +106,11 @@ class GemdeskTray:
 
         menu.addSeparator()
 
+        self._restart_action = QAction("↻ Redémarrer (MAJ prête)", menu)
+        self._restart_action.setVisible(False)
+        self._restart_action.triggered.connect(self._controller.restartForUpdate)
+        menu.addAction(self._restart_action)
+
         act_quit = QAction("Quitter", menu)
         act_quit.triggered.connect(self._on_quit)
         menu.addAction(act_quit)
@@ -119,9 +124,11 @@ class GemdeskTray:
         controller.pendingPermissionChanged.connect(self._sync_status)
         controller.usageChanged.connect(self._sync_quota)
         controller.accountChanged.connect(self._sync_account)
+        controller.appUpdateChanged.connect(self._sync_update)
         self._sync_status()
         self._sync_quota()
         self._sync_account()
+        self._sync_update()
 
     def show(self) -> None:
         if QSystemTrayIcon.isSystemTrayAvailable():
@@ -169,3 +176,6 @@ class GemdeskTray:
             self._account_action.setText("Compte : connecté")
         else:
             self._account_action.setText("Compte : non connecté")
+
+    def _sync_update(self) -> None:
+        self._restart_action.setVisible(bool(self._controller.appUpdateReady))

@@ -70,6 +70,7 @@ class GemdeskApp:
         self._controller.requestToggleHud.connect(self.toggle_hud)
         self._controller.requestShowHudNew.connect(self._controller.openHudNewConversation)
         self._controller.requestToggleHudNew.connect(self.toggle_hud_new)
+        self._controller.requestRestart.connect(self.quit)
 
         # Tray
         self._tray = GemdeskTray(self._controller, self.show_main, self.toggle_hud, self.quit)

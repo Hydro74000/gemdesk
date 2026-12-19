@@ -14,7 +14,7 @@ from typing import Any, Callable
 from PySide6.QtCore import QObject, Signal, Slot
 from PySide6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
 
-from . import DBUS_APP_PATH, DBUS_RUNNER_PATH, DBUS_SERVICE
+from . import DBUS_APP_PATH, DBUS_RUNNER_PATH, DBUS_SERVICE, __version__
 
 
 def match_krunner_query(
@@ -206,6 +206,10 @@ class GemdeskDBusHost(QObject):
                 def Quit(self) -> None:
                     host._dispatchSignal.emit("quit", ())
 
+                @dbus.service.method(DBUS_SERVICE, in_signature="", out_signature="s")
+                def GetVersion(self) -> str:
+                    return str(__version__)
+
             class _RunnerObj(dbus.service.Object):
                 @dbus.service.method("org.kde.krunner1", in_signature="", out_signature="a(sss)")
                 def Actions(self):
@@ -278,3 +282,26 @@ def send_dbus_command(method: str, *args: Any) -> bool:
         return False
     reply = iface.call(method, *args)
     return reply.type() != QDBusMessage.MessageType.ErrorMessage
+
+
+def get_running_version() -> str:
+    """Return the version string of the running Gemdesk instance, or '' if unreachable."""
+    bus = QDBusConnection.sessionBus()
+    if not bus.isConnected():
+        return ""
+    iface = QDBusInterface(DBUS_SERVICE, DBUS_APP_PATH, DBUS_SERVICE, bus)
+    if not iface.isValid():
+        return ""
+    reply = iface.call("GetVersion")
+    if reply.type() == QDBusMessage.MessageType.ErrorMessage:
+        return ""
+    args = reply.arguments()
+    return str(args[0]) if args else ""
+
+
+def is_instance_running() -> bool:
+    bus = QDBusConnection.sessionBus()
+    if not bus.isConnected():
+        return False
+    iface = QDBusInterface(DBUS_SERVICE, DBUS_APP_PATH, DBUS_SERVICE, bus)
+    return bool(iface.isValid())

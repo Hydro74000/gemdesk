@@ -694,6 +694,49 @@ ApplicationWindow {
                     color: backend.theme.border
                 }
 
+                // Conditional AppImage update banner (visible when $APPIMAGE changes on disk)
+                Rectangle {
+                    Layout.fillWidth: true
+                    visible: backend.appUpdateReady
+                    color: Qt.rgba(0.15, 0.68, 0.38, 0.22)
+                    implicitHeight: updReadyRow.implicitHeight + 12
+
+                    RowLayout {
+                        id: updReadyRow
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 14
+                        spacing: 10
+
+                        Text {
+                            Layout.fillWidth: true
+                            color: backend.theme.text
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            text: "Nouvelle version de l'AppImage détectée — redémarrez pour l'appliquer."
+                        }
+
+                        Button {
+                            text: "Redémarrer"
+                            background: Rectangle {
+                                radius: 6
+                                color: backend.theme.success
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: "#ffffff"
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            onClicked: backend.restartForUpdate()
+                        }
+                    }
+                }
+
                 // Conditional KDE integration banner (only visible when not fully installed)
                 Rectangle {
                     Layout.fillWidth: true
