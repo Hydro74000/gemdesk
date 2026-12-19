@@ -12,9 +12,20 @@ _BOLD_RE = re.compile(r"\*\*([^*]+)\*\*|__([^_]+)__")
 _ITALIC_RE = re.compile(r"(?<!\*)\*([^*\n]+)\*(?!\*)|(?<!\w)_([^_\n]+)_(?!\w)")
 _STRIKE_RE = re.compile(r"~~([^~]+)~~")
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
-_UL_RE = re.compile(r"^\s*[-*+]\s+(.*)$")
-_OL_RE = re.compile(r"^\s*(\d+)[.)]\s+(.*)$")
+_UL_RE = re.compile(r"^([ \t]*)[-*+]\s+(.*)$")
+_OL_RE = re.compile(r"^([ \t]*)(\d+)[.)]\s+(.*)$")
 _HR_RE = re.compile(r"^\s*(?:---+|___+|\*\*\*+)\s*$")
+
+# NOTE: Qt's QTextDocument / QML Text.RichText ignores CSS shorthand `margin: X Y;`
+# and requires explicit `margin-top` / `margin-bottom` / `margin-left` properties.
+_P_STYLE = "margin-top: 0px; margin-bottom: 10px; line-height: 145%;"
+_LI_STYLE = "margin-top: 2px; margin-bottom: 5px; line-height: 145%;"
+_LIST_TOP_STYLE = "margin-top: 4px; margin-bottom: 10px;"
+_LIST_NESTED_STYLE = "margin-top: 3px; margin-bottom: 3px;"
+
+
+def _indent_width(prefix: str) -> int:
+    return len(prefix.replace("\t", "  "))
 
 
 def _format_inline(text: str, code_bg: str, accent: str) -> str:
@@ -71,26 +82,65 @@ def markdown_to_qt_html(
     in_code = False
     code_lang = ""
     code_lines: list[str] = []
-    in_ul = False
-    in_ol = False
-    in_quote = False
+    list_stack: list[tuple[str, int]] = []  # (tag: "ul"|"ol", indent_cols)
+    quote_lines: list[str] = []
     paragraph: list[str] = []
 
-    def close_blocks() -> None:
-        nonlocal in_ul, in_ol, in_quote
+    def close_lists() -> None:
+        while list_stack:
+            tag, _ = list_stack.pop()
+            parts.append(f"</li></{tag}>")
+
+    def close_quote() -> None:
+        if quote_lines:
+            content = "<br/>".join(_format_inline(ln, code_bg, accent) for ln in quote_lines)
+            parts.append(
+                f'<blockquote style="margin-top: 6px; margin-bottom: 10px; margin-left: 8px; '
+                f'padding-left: 10px; border-left: 3px solid {accent}; color: {muted}; '
+                f'line-height: 145%;">{content}</blockquote>'
+            )
+            quote_lines.clear()
+
+    def close_paragraph() -> None:
         if paragraph:
             content = "<br/>".join(_format_inline(line, code_bg, accent) for line in paragraph)
-            parts.append(f'<p style="margin: 4px 0;">{content}</p>')
+            parts.append(f'<p style="{_P_STYLE}">{content}</p>')
             paragraph.clear()
-        if in_ul:
-            parts.append("</ul>")
-            in_ul = False
-        if in_ol:
-            parts.append("</ol>")
-            in_ol = False
-        if in_quote:
-            parts.append("</blockquote>")
-            in_quote = False
+
+    def close_blocks() -> None:
+        close_paragraph()
+        close_lists()
+        close_quote()
+
+    def push_list_item(tag: str, indent: int, text: str) -> None:
+        close_paragraph()
+        close_quote()
+        formatted = _format_inline(text, code_bg, accent)
+        if not list_stack:
+            list_stack.append((tag, indent))
+            parts.append(f'<{tag} style="{_LIST_TOP_STYLE}"><li style="{_LI_STYLE}">{formatted}')
+            return
+
+        if indent > list_stack[-1][1]:
+            # Open nested sub-list inside current <li>
+            list_stack.append((tag, indent))
+            parts.append(f'<{tag} style="{_LIST_NESTED_STYLE}"><li style="{_LI_STYLE}">{formatted}')
+            return
+
+        # Close current <li> and unwind deeper levels
+        parts.append("</li>")
+        while len(list_stack) > 1 and indent < list_stack[-1][1]:
+            old_tag, _ = list_stack.pop()
+            parts.append(f"</{old_tag}></li>")
+
+        if list_stack[-1][0] != tag:
+            old_tag, _ = list_stack.pop()
+            parts.append(f"</{old_tag}>")
+            style = _LIST_NESTED_STYLE if list_stack else _LIST_TOP_STYLE
+            list_stack.append((tag, indent))
+            parts.append(f'<{tag} style="{style}">')
+
+        parts.append(f'<li style="{_LI_STYLE}">{formatted}')
 
     def flush_code() -> None:
         nonlocal in_code, code_lang
@@ -103,8 +153,10 @@ def markdown_to_qt_html(
         )
         parts.append(
             f'<table width="100%" cellspacing="0" cellpadding="8" '
-            f'style="background-color: {code_bg}; border: 1px solid {border_color}; margin: 6px 0;">'
-            f'<tr><td>{header}<pre style="margin: 0; font-family: monospace; white-space: pre-wrap;">'
+            f'style="background-color: {code_bg}; border: 1px solid {border_color}; '
+            f'margin-top: 6px; margin-bottom: 10px;">'
+            f'<tr><td>{header}<pre style="margin-top: 0px; margin-bottom: 0px; '
+            f'font-family: monospace; white-space: pre-wrap;">'
             f"{escaped}</pre></td></tr></table>"
         )
         code_lines.clear()
@@ -132,7 +184,10 @@ def markdown_to_qt_html(
 
         if _HR_RE.match(line):
             close_blocks()
-            parts.append(f'<hr style="border: 0; border-top: 1px solid {border_color};"/>')
+            parts.append(
+                f'<hr style="border: 0; border-top: 1px solid {border_color}; '
+                f'margin-top: 10px; margin-bottom: 10px;"/>'
+            )
             continue
 
         h_match = _HEADING_RE.match(line)
@@ -140,52 +195,47 @@ def markdown_to_qt_html(
             close_blocks()
             level = len(h_match.group(1))
             sizes = {1: "16px", 2: "15px", 3: "14px", 4: "13px", 5: "12px", 6: "12px"}
+            top_margin = "0px" if not parts else "14px"
             text = _format_inline(h_match.group(2), code_bg, accent)
             parts.append(
-                f'<p style="font-size: {sizes[level]}; font-weight: bold; margin: 8px 0 4px 0;">{text}</p>'
+                f'<p style="font-size: {sizes[level]}; font-weight: bold; '
+                f'margin-top: {top_margin}; margin-bottom: 6px; line-height: 135%;">{text}</p>'
             )
             continue
 
         if stripped.startswith(">"):
-            if paragraph or in_ul or in_ol:
-                close_blocks()
-            if not in_quote:
-                parts.append(
-                    f'<blockquote style="margin: 6px 0; padding-left: 10px; '
-                    f'border-left: 3px solid {accent}; color: {muted};">'
-                )
-                in_quote = True
-            quote_text = stripped[1:].lstrip()
-            parts.append(_format_inline(quote_text, code_bg, accent) + "<br/>")
+            close_paragraph()
+            close_lists()
+            quote_lines.append(stripped[1:].lstrip())
             continue
-        elif in_quote:
-            close_blocks()
+        elif quote_lines:
+            close_quote()
 
         ul_match = _UL_RE.match(line)
         if ul_match:
-            if paragraph or in_ol:
-                close_blocks()
-            if not in_ul:
-                parts.append('<ul style="margin: 4px 0; padding-left: 18px;">')
-                in_ul = True
-            parts.append(f"<li>{_format_inline(ul_match.group(1), code_bg, accent)}</li>")
+            push_list_item("ul", _indent_width(ul_match.group(1)), ul_match.group(2))
             continue
 
         ol_match = _OL_RE.match(line)
         if ol_match:
-            if paragraph or in_ul:
-                close_blocks()
-            if not in_ol:
-                parts.append('<ol style="margin: 4px 0; padding-left: 18px;">')
-                in_ol = True
-            parts.append(f"<li>{_format_inline(ol_match.group(2), code_bg, accent)}</li>")
+            push_list_item("ol", _indent_width(ol_match.group(1)), ol_match.group(3))
             continue
 
-        if in_ul or in_ol:
-            close_blocks()
+        # Continuation line indented inside an active list item
+        if list_stack and _indent_width(line[: len(line) - len(line.lstrip(" \t"))]) > list_stack[-1][1]:
+            parts.append("<br/>" + _format_inline(stripped, code_bg, accent))
+            continue
+
+        if list_stack:
+            close_lists()
         paragraph.append(line)
 
     if in_code:
         flush_code()
     close_blocks()
+
+    # Trim trailing bottom margin on the final paragraph so bubbles stay balanced
+    if parts and parts[-1].startswith(f'<p style="{_P_STYLE}">'):
+        parts[-1] = parts[-1].replace("margin-bottom: 10px;", "margin-bottom: 0px;", 1)
+
     return "".join(parts)

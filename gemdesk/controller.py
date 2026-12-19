@@ -159,6 +159,7 @@ class GemdeskController(QObject):
         self._replay_events: list[dict[str, Any]] = []
         self._stream_dirty_row = -1
         self._stream_scroll_pending = False
+        self._last_stream_kind = ""
 
         self._model_options: list[dict[str, str]] = []
         self._effort_options: list[dict[str, str]] = [
@@ -798,6 +799,7 @@ class GemdeskController(QObject):
         built: list[dict[str, Any]] = []
         current_assistant: dict[str, Any] | None = None
         tc_index: dict[str, dict[str, Any]] = {}
+        last_assistant_kind = ""
         show_thinking = self._settings.show_thinking_expanded
 
         def ensure_assistant() -> dict[str, Any]:
@@ -830,6 +832,7 @@ class GemdeskController(QObject):
                     else:
                         current_assistant = None
                         tc_index = {}
+                        last_assistant_kind = ""
                         built.append(
                             {
                                 "role": "user",
@@ -849,14 +852,31 @@ class GemdeskController(QObject):
                 text = str(content.get("text", "")) if isinstance(content, dict) else ""
                 if text:
                     msg = ensure_assistant()
+                    if (
+                        msg["rawText"]
+                        and last_assistant_kind not in ("", "agent_message_chunk")
+                        and not msg["rawText"].endswith("\n")
+                        and not text.startswith("\n")
+                    ):
+                        msg["rawText"] += "\n\n"
                     msg["rawText"] += text
+                    last_assistant_kind = kind
             elif kind == "agent_thought_chunk":
                 content = upd.get("content") or {}
                 text = str(content.get("text", "")) if isinstance(content, dict) else ""
                 if text:
                     msg = ensure_assistant()
+                    if (
+                        msg["thought"]
+                        and last_assistant_kind not in ("", "agent_thought_chunk")
+                        and not msg["thought"].endswith("\n")
+                        and not text.startswith("\n")
+                    ):
+                        msg["thought"] += "\n\n"
                     msg["thought"] += text
+                    last_assistant_kind = kind
             elif kind in ("tool_call", "tool_call_update", "plan"):
+                last_assistant_kind = kind
                 steps = extract_plan_steps(upd)
                 if steps is not None:
                     msg = ensure_assistant()
@@ -1078,6 +1098,7 @@ class GemdeskController(QObject):
             self.currentSessionChanged.emit()
 
         self._busy = True
+        self._last_stream_kind = ""
         self._hud_turn_active = is_hud
         if is_hud:
             self._hud_session_id = session_id
@@ -1161,13 +1182,23 @@ class GemdeskController(QObject):
             if not text:
                 return
             if kind == "agent_message_chunk":
+                existing = self._messages_model.raw_text(self._active_assistant_row)
+                if (
+                    existing
+                    and self._last_stream_kind not in ("", "agent_message_chunk")
+                    and not existing.endswith("\n")
+                    and not text.startswith("\n")
+                ):
+                    text = "\n\n" + text
                 self._messages_model.append_text_chunk(self._active_assistant_row, text, render=False)
                 self._stream_dirty_row = self._active_assistant_row
                 if self._hud_turn_active:
                     self._hud_response_raw += text
+                self._last_stream_kind = kind
             else:
                 self._messages_model.append_thought_chunk(self._active_assistant_row, text, emit_signal=False)
                 self._stream_dirty_row = self._active_assistant_row
+                self._last_stream_kind = kind
                 if self._hud_turn_active and not self._hud_response_raw:
                     self._hud_status = "Réflexion en cours…"
                     self.hudStateChanged.emit()
@@ -1177,6 +1208,7 @@ class GemdeskController(QObject):
             return
 
         if kind in ("tool_call", "tool_call_update", "plan"):
+            self._last_stream_kind = kind
             steps = extract_plan_steps(update)
             if steps is not None:
                 if self._active_assistant_row < 0:
@@ -1238,6 +1270,7 @@ class GemdeskController(QObject):
             if error:
                 self._messages_model.append_text_chunk(self._active_assistant_row, f"\n\n> **Erreur :** {error}")
         self._busy = False
+        self._last_stream_kind = ""
         was_hud = self._hud_turn_active
         self._hud_turn_active = False
         self._hud_busy = False

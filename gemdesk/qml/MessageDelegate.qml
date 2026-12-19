@@ -20,6 +20,25 @@ Item {
     readonly property bool compactSteps: backend.settingsMap.compact_tool_steps !== false
     property bool stepsExpanded: false
     property bool rawToolsExpanded: false
+    property bool liveThoughtMuted: false
+    readonly property bool liveThoughtPeeking: !root.isUser
+        && root.streaming
+        && !root.htmlText
+        && !root.thoughtExpanded
+        && !root.liveThoughtMuted
+        && Boolean(root.thought)
+    readonly property string liveThoughtTail: {
+        var t = (root.thought || "").trim()
+        if (t.length <= 520) return t
+        var cut = t.slice(t.length - 520)
+        var nl = cut.indexOf("\n")
+        if (nl >= 0 && nl < 120) cut = cut.slice(nl + 1)
+        else {
+            var sp = cut.indexOf(" ")
+            if (sp >= 0 && sp < 40) cut = cut.slice(sp + 1)
+        }
+        return "… " + cut.trim()
+    }
 
     readonly property var stepsSummary: {
         var plans = root.planSteps || []
@@ -191,42 +210,50 @@ Item {
                 }
             }
 
-            // Collapsible thinking block
+            // Collapsible thinking block (auto-peeks live reasoning while streaming before final answer)
             Rectangle {
                 Layout.fillWidth: true
                 visible: !root.isUser && Boolean(root.thought)
                 radius: 8
                 color: backend.theme.surfaceAlt
-                border.color: backend.theme.border
+                border.color: root.liveThoughtPeeking ? backend.theme.accent : backend.theme.border
                 border.width: 1
-                implicitHeight: thoughtCol.implicitHeight + 12
+                implicitHeight: thoughtCol.implicitHeight + 14
 
                 ColumnLayout {
                     id: thoughtCol
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    anchors.margins: 6
-                    spacing: 4
+                    anchors.margins: 7
+                    spacing: 6
 
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
                         Text {
-                            text: (root.thoughtExpanded ? "▾ " : "▸ ") + "Raisonnement"
-                            color: backend.theme.textMuted
+                            text: (root.thoughtExpanded || root.liveThoughtPeeking ? "▾ " : "▸ ")
+                                + (root.liveThoughtPeeking ? "Raisonnement en cours…" : "Raisonnement")
+                            color: root.liveThoughtPeeking ? backend.theme.accent : backend.theme.textMuted
                             font.pixelSize: 11
                             font.weight: Font.Medium
                         }
                         Item { Layout.fillWidth: true }
+                        Text {
+                            text: (root.thoughtExpanded || root.liveThoughtPeeking) ? "Masquer" : "Afficher"
+                            color: backend.theme.textMuted
+                            font.pixelSize: 10
+                        }
                     }
 
                     Text {
                         Layout.fillWidth: true
-                        visible: root.thoughtExpanded
-                        text: root.thought
+                        visible: root.thoughtExpanded || root.liveThoughtPeeking
+                        text: root.thoughtExpanded ? root.thought.trim() : root.liveThoughtTail
                         color: backend.theme.textMuted
                         font.pixelSize: 11
+                        font.italic: root.liveThoughtPeeking && !root.thoughtExpanded
+                        lineHeight: 1.38
                         wrapMode: Text.Wrap
                     }
                 }
@@ -235,9 +262,18 @@ Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
-                    height: 24
+                    height: 28
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: backend.toggleThought(root.index)
+                    onClicked: {
+                        if (root.thoughtExpanded) {
+                            backend.toggleThought(root.index)
+                        } else if (root.liveThoughtPeeking) {
+                            root.liveThoughtMuted = true
+                        } else {
+                            root.liveThoughtMuted = false
+                            backend.toggleThought(root.index)
+                        }
+                    }
                 }
             }
 
@@ -392,6 +428,7 @@ Item {
                 text: root.rawText
                 color: backend.theme.text
                 font.pixelSize: backend.settingsMap.font_size || 13
+                lineHeight: 1.38
                 wrapMode: Text.Wrap
             }
 
@@ -409,7 +446,7 @@ Item {
 
             Text {
                 Layout.fillWidth: true
-                visible: !root.isUser && root.streaming && !root.htmlText && (!root.toolCalls || root.toolCalls.length === 0)
+                visible: !root.isUser && root.streaming && !root.htmlText && !root.thought && (!root.toolCalls || root.toolCalls.length === 0)
                 text: "Réflexion…"
                 color: backend.theme.textMuted
                 font.italic: true

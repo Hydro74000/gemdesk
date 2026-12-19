@@ -66,6 +66,22 @@ class TestConversationsModel(unittest.TestCase):
         self.assertEqual(len(built[3]["toolCalls"]), 1)
         self.assertEqual(built[3]["rawText"], "R2")
 
+    def test_replay_builder_separates_chunks_across_tool_calls(self) -> None:
+        import sys
+        from PySide6.QtCore import QCoreApplication
+        from gemdesk.controller import GemdeskController
+
+        _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
+        ctrl = GemdeskController()
+        events = [
+            {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "Go"}},
+            {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Part 1."}},
+            {"sessionUpdate": "tool_call", "toolCallId": "t1", "title": "check", "status": "completed"},
+            {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Part 2."}},
+        ]
+        built = ctrl._build_messages_from_replay(events)
+        self.assertEqual(built[1]["rawText"], "Part 1.\n\nPart 2.")
+
     def test_extract_plan_steps_and_filter_update_steps(self) -> None:
         upd = {
             "sessionUpdate": "tool_call",

@@ -15,6 +15,17 @@ class TestMarkdownFmt(unittest.TestCase):
         self.assertIn("<i>italique</i>", html)
         self.assertIn("code &lt;1&gt;", html)
 
+    def test_explicit_qt_margins_and_line_height(self) -> None:
+        html = markdown_to_qt_html("Paragraphe 1.\n\nParagraphe 2.")
+        # Qt QTextDocument ignores CSS shorthand `margin: X Y;` — must emit explicit margin-top/bottom
+        self.assertNotIn("margin:", html)
+        self.assertIn("margin-top:", html)
+        self.assertIn("margin-bottom: 10px;", html)
+        self.assertIn("line-height: 145%;", html)
+        # Last paragraph trims bottom margin cleanly
+        self.assertTrue(html.endswith("Paragraphe 2.</p>"))
+        self.assertIn('margin-bottom: 0px;', html)
+
     def test_fenced_code_block_escaped(self) -> None:
         md = "```python\nprint('<script>alert(1)</script>')\n```"
         html = markdown_to_qt_html(md)
@@ -27,8 +38,18 @@ class TestMarkdownFmt(unittest.TestCase):
         html = markdown_to_qt_html(md)
         self.assertIn("<blockquote", html)
         self.assertIn("<ul", html)
-        self.assertIn("<li>un</li>", html)
+        self.assertIn(">un</li>", html)
+        self.assertIn(">deux</li>", html)
         self.assertIn('href="https://kde.org"', html)
+
+    def test_nested_lists_preserve_hierarchy(self) -> None:
+        md = "- Parent\n  - Enfant 1\n  - Enfant 2\n- Frere"
+        html = markdown_to_qt_html(md)
+        self.assertEqual(html.count("<ul"), 2)
+        self.assertEqual(html.count("</ul>"), 2)
+        self.assertIn(">Parent<ul", html)
+        self.assertIn(">Enfant 1</li>", html)
+        self.assertIn(">Frere</li>", html)
 
     def test_empty(self) -> None:
         self.assertEqual(markdown_to_qt_html(""), "")
