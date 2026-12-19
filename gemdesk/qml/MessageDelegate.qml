@@ -158,6 +158,27 @@ Item {
                     visible: Boolean(root.rawText)
                     implicitWidth: 24
                     implicitHeight: 22
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Promouvoir en mémoire (knowledge / règle)"
+                    onClicked: backend.openPromoteMemory(root.index)
+                    contentItem: Item {
+                        IconGlyph {
+                            anchors.centerIn: parent
+                            name: "brain"
+                            size: 13
+                            color: parent.parent.hovered ? backend.theme.accent : backend.theme.textMuted
+                        }
+                    }
+                    background: Rectangle {
+                        radius: 4
+                        color: parent.hovered ? backend.theme.cardHover : "transparent"
+                    }
+                }
+
+                ToolButton {
+                    visible: Boolean(root.rawText)
+                    implicitWidth: 24
+                    implicitHeight: 22
                     text: "⧉"
                     ToolTip.visible: hovered
                     ToolTip.text: "Copier le Markdown"

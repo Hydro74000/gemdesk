@@ -327,3 +327,68 @@ def delete_memory_entry(path_str: str, *, cwd: str = "", home: Path | None = Non
         return True, f"Supprimé : {target.name}"
     except OSError as exc:
         return False, str(exc)
+
+
+def promote_to_memory(
+    title: str,
+    body: str,
+    *,
+    target: str = "knowledge",
+    cwd: str = "",
+    trigger: str = "model_decision",
+    description: str = "",
+    home: Path | None = None,
+) -> tuple[bool, str, str]:
+    """Promote text from a conversation into persistent memory.
+
+    target:
+      - "knowledge"    -> ~/.gemini/antigravity-cli/knowledge/<slug>.md
+      - "system_rule"  -> ~/.gemini/config/rules/<slug>.md
+      - "project_rule" -> <cwd>/.agents/rules/<slug>.md
+
+    Returns (ok, path_or_empty, message).
+    """
+    h = (home or Path.home()).resolve()
+    clean_title = " ".join(title.replace("\r", " ").replace("\n", " ").split()).strip()
+    clean_body = body.strip()
+    if not clean_title:
+        return False, "", "Le titre ne peut pas être vide."
+    if not clean_body:
+        return False, "", "Le contenu à mémoriser ne peut pas être vide."
+
+    base_name = _sanitize_md_name(clean_title.lower())
+    if not base_name:
+        return False, "", "Nom de fichier invalide."
+    stem = base_name[:-3]
+
+    if target == "knowledge":
+        scope, kind, dest_dir = "system", "knowledge", h / ".gemini" / "antigravity-cli" / "knowledge"
+    elif target == "system_rule":
+        scope, kind, dest_dir = "system", "rule", h / ".gemini" / "config" / "rules"
+    elif target == "project_rule":
+        if not cwd or not Path(cwd).is_dir():
+            return False, "", "Aucun dossier projet valide."
+        scope, kind, dest_dir = "project", "rule", Path(cwd).resolve() / ".agents" / "rules"
+    else:
+        return False, "", f"Destination invalide : {target}"
+
+    candidate = stem
+    idx = 2
+    while (dest_dir / f"{candidate}.md").exists():
+        candidate = f"{stem}_{idx}"
+        idx += 1
+
+    desc = description.strip() or clean_title
+    md_body = clean_body if clean_body.lstrip().startswith("#") else f"# {clean_title}\n\n{clean_body}\n"
+    trig = trigger.strip() if trigger.strip() in VALID_TRIGGERS else "model_decision"
+
+    return create_memory_entry(
+        scope,
+        kind,
+        candidate,
+        cwd,
+        body=md_body,
+        trigger=trig,
+        description=desc,
+        home=h,
+    )

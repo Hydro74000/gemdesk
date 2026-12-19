@@ -58,6 +58,9 @@ ApplicationWindow {
             toastRect.visible = true
             toastTimer.restart()
         }
+        function onRequestPromoteMemory(title, body) {
+            promoteMemoryDialog.openWith(title, body)
+        }
     }
 
     FolderDialog {
@@ -83,6 +86,145 @@ ApplicationWindow {
 
     MemoryDialog {
         id: memoryDialog
+    }
+
+    Dialog {
+        id: promoteMemoryDialog
+        title: "Promouvoir en mémoire"
+        width: 540
+        height: 430
+        modal: true
+        anchors.centerIn: Overlay.overlay
+        standardButtons: Dialog.Cancel | Dialog.Save
+
+        readonly property var targetOptions: [
+            { value: "knowledge", label: "Note globale (knowledge/)" },
+            { value: "system_rule", label: "Règle globale (config/rules/)" },
+            { value: "project_rule", label: "Règle projet (.agents/rules/)" }
+        ]
+        readonly property var triggerOptions: [
+            { value: "model_decision", label: "Auto selon le contexte (model_decision)" },
+            { value: "always_on", label: "Toujours active (always_on)" },
+            { value: "manual", label: "Manuelle (manual)" }
+        ]
+
+        function openWith(suggestedTitle, rawBody) {
+            promoteTitleField.text = suggestedTitle || ""
+            promoteBodyArea.text = rawBody || ""
+            promoteTargetBox.currentIndex = 0
+            promoteTriggerBox.currentIndex = 0
+            open()
+            Qt.callLater(function() {
+                promoteTitleField.forceActiveFocus()
+                promoteTitleField.selectAll()
+            })
+        }
+
+        onAccepted: {
+            var tgt = targetOptions[Math.max(0, promoteTargetBox.currentIndex)].value
+            var trig = triggerOptions[Math.max(0, promoteTriggerBox.currentIndex)].value
+            var path = backend.promoteToMemory(
+                promoteTitleField.text.trim(),
+                promoteBodyArea.text,
+                tgt,
+                trig,
+                promoteTitleField.text.trim()
+            )
+            if (path && !memoryDialog.opened) {
+                // Keep quiet: controller emits confirmation toast.
+            }
+        }
+
+        background: Rectangle {
+            radius: 10
+            color: backend.theme.card
+            border.color: backend.theme.border
+            border.width: 1
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 8
+
+            Text {
+                text: "Titre (nom de la note ou règle) :"
+                color: backend.theme.textMuted
+                font.pixelSize: 11
+            }
+            TextField {
+                id: promoteTitleField
+                Layout.fillWidth: true
+                color: backend.theme.text
+                font.pixelSize: 13
+                placeholderText: "Ex. Accès SSH Jonsbo"
+                background: Rectangle {
+                    radius: 6
+                    color: backend.theme.surface
+                    border.color: promoteTitleField.activeFocus ? backend.theme.accent : backend.theme.border
+                    border.width: 1
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 3
+                    Text {
+                        text: "Destination :"
+                        color: backend.theme.textMuted
+                        font.pixelSize: 11
+                    }
+                    ComboBox {
+                        id: promoteTargetBox
+                        Layout.fillWidth: true
+                        model: promoteMemoryDialog.targetOptions
+                        textRole: "label"
+                        valueRole: "value"
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: promoteTargetBox.currentIndex !== 0
+                    spacing: 3
+                    Text {
+                        text: "Déclenchement :"
+                        color: backend.theme.textMuted
+                        font.pixelSize: 11
+                    }
+                    ComboBox {
+                        id: promoteTriggerBox
+                        Layout.fillWidth: true
+                        model: promoteMemoryDialog.triggerOptions
+                        textRole: "label"
+                        valueRole: "value"
+                    }
+                }
+            }
+
+            Text {
+                text: "Contenu Markdown à mémoriser (modifiable avant enregistrement) :"
+                color: backend.theme.textMuted
+                font.pixelSize: 11
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                TextArea {
+                    id: promoteBodyArea
+                    color: backend.theme.text
+                    font.pixelSize: 12
+                    wrapMode: TextEdit.Wrap
+                    selectByMouse: true
+                    background: Rectangle {
+                        radius: 6
+                        color: backend.theme.surface
+                        border.color: promoteBodyArea.activeFocus ? backend.theme.accent : backend.theme.border
+                        border.width: 1
+                    }
+                }
+            }
+        }
     }
 
     Dialog {

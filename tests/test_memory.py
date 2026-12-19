@@ -13,6 +13,7 @@ from gemdesk.memory import (
     delete_memory_entry,
     list_memory_entries,
     parse_frontmatter,
+    promote_to_memory,
     save_memory_entry,
 )
 
@@ -101,6 +102,45 @@ class TestMemoryManager(unittest.TestCase):
             ok_del, _ = delete_memory_entry(path, cwd=str(proj), home=home)
             self.assertTrue(ok_del)
             self.assertFalse(Path(path).exists())
+
+    def test_promote_to_memory_targets_and_dedup_slug(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            proj = Path(tmp) / "proj"
+            proj.mkdir(parents=True)
+
+            ok1, p1, _ = promote_to_memory("Acces Jonsbo", "ssh jonsbo@192.168.1.50", target="knowledge", home=home)
+            self.assertTrue(ok1)
+            self.assertTrue(p1.endswith("knowledge/acces_jonsbo.md"))
+            self.assertIn("# Acces Jonsbo", Path(p1).read_text(encoding="utf-8"))
+
+            # Collision auto-suffixes _2
+            ok2, p2, _ = promote_to_memory("Acces Jonsbo", "other detail", target="knowledge", home=home)
+            self.assertTrue(ok2)
+            self.assertTrue(p2.endswith("knowledge/acces_jonsbo_2.md"))
+
+            ok3, p3, _ = promote_to_memory(
+                "Conventions git",
+                "Push sur devel d'abord.",
+                target="system_rule",
+                trigger="always_on",
+                home=home,
+            )
+            self.assertTrue(ok3)
+            self.assertTrue(p3.endswith("config/rules/conventions_git.md"))
+            self.assertIn("trigger: always_on", Path(p3).read_text(encoding="utf-8"))
+
+            ok4, p4, _ = promote_to_memory(
+                "Build app",
+                "Run pytest.",
+                target="project_rule",
+                cwd=str(proj),
+                trigger="model_decision",
+                home=home,
+            )
+            self.assertTrue(ok4)
+            self.assertTrue(p4.endswith(".agents/rules/build_app.md"))
+            self.assertIn("trigger: model_decision", Path(p4).read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

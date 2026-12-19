@@ -35,7 +35,14 @@ from .desktop_helpers import (
 )
 from .installer import check_integrations_status, install_integrations
 from .markdown_fmt import markdown_to_qt_html
-from .memory import create_memory_entry, delete_memory_entry, list_memory_entries, save_memory_entry, allowed_memory_roots
+from .memory import (
+    allowed_memory_roots,
+    create_memory_entry,
+    delete_memory_entry,
+    list_memory_entries,
+    promote_to_memory,
+    save_memory_entry,
+)
 from .self_update import (
     ReleaseInfo,
     appimage_fingerprint,
@@ -110,6 +117,7 @@ class GemdeskController(QObject):
     integrationsChanged = Signal()
     accountChanged = Signal()
     memoryChanged = Signal()
+    requestPromoteMemory = Signal(str, str)
     appUpdateChanged = Signal()
     requestRestart = Signal()
     tierNameChanged = Signal()
@@ -2179,6 +2187,47 @@ class GemdeskController(QObject):
         self.memoryChanged.emit()
         self.errorToast.emit("Mémoire — Erreur", msg)
         return False
+
+    @Slot(int)
+    def openPromoteMemory(self, row: int) -> None:
+        text = self._messages_model.raw_text(row).strip()
+        if not text:
+            return
+        # Derive a clean default title from the first heading/line, falling back to session title
+        first = ""
+        for ln in text.splitlines():
+            s = ln.strip().lstrip("#").strip()
+            if s:
+                first = s[:64]
+                break
+        suggested = first or self._current_session_title or "Note mémoire"
+        self.requestPromoteMemory.emit(suggested, text)
+
+    @Slot(str, str, str, str, str, result=str)
+    def promoteToMemory(
+        self,
+        title: str,
+        body: str,
+        target: str = "knowledge",
+        trigger: str = "model_decision",
+        description: str = "",
+    ) -> str:
+        ok, path, msg = promote_to_memory(
+            title,
+            body,
+            target=target,
+            cwd=self._current_cwd,
+            trigger=trigger,
+            description=description,
+        )
+        self._memory_status = msg
+        if ok:
+            self.refreshMemory()
+            self._toastSignal.emit("Promu en mémoire", msg)
+            return path
+        self.memoryChanged.emit()
+        self.errorToast.emit("Mémoire — Erreur", msg)
+        return ""
 
     # ── AppImage self-update watcher ──────────────────────────────────────
 
