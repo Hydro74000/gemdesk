@@ -64,6 +64,7 @@ class Settings:
     audio_sample_rate: int = 16000
     recent_projects: list[str] = field(default_factory=list)
     show_thinking_expanded: bool = False
+    compact_tool_steps: bool = True
     font_size: int = 13
     install_prompt_dismissed: bool = False
     check_updates_enabled: bool = True

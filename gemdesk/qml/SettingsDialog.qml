@@ -17,6 +17,7 @@ Dialog {
     property bool _startMin: false
     property bool _closeTray: true
     property bool _showThinking: false
+    property bool _compactSteps: true
     property string _krunnerPrefix: "gem"
     property int _fontSize: 13
     property int _usageInterval: 120
@@ -32,6 +33,7 @@ Dialog {
         _startMin = Boolean(s.start_minimized)
         _closeTray = Boolean(s.close_to_tray)
         _showThinking = Boolean(s.show_thinking_expanded)
+        _compactSteps = s.compact_tool_steps !== false
         _krunnerPrefix = s.krunner_prefix || "gem"
         _fontSize = s.font_size || 13
         _usageInterval = s.usage_refresh_seconds || 120
@@ -52,6 +54,7 @@ Dialog {
             start_minimized: startMinSwitch.checked,
             close_to_tray: closeTraySwitch.checked,
             show_thinking_expanded: thinkSwitch.checked,
+            compact_tool_steps: compactStepsSwitch.checked,
             krunner_prefix: prefixField.text.trim() || "gem",
             font_size: fontSpin.value,
             usage_refresh_seconds: usageSpin.value,
@@ -120,6 +123,11 @@ Dialog {
             id: thinkSwitch
             checked: root._showThinking
             text: "Déplier le bloc de raisonnement par défaut"
+        }
+        Switch {
+            id: compactStepsSwitch
+            checked: root._compactSteps
+            text: "Mode compact pour les étapes (progression + légende)"
         }
 
         RowLayout {

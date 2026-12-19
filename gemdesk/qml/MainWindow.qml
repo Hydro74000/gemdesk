@@ -759,6 +759,25 @@ ApplicationWindow {
                         ToolButton {
                             implicitWidth: 30
                             implicitHeight: 30
+                            readonly property bool isCompact: backend.settingsMap.compact_tool_steps !== false
+                            text: isCompact ? "▬" : "☰"
+                            ToolTip.visible: hovered
+                            ToolTip.text: isCompact
+                                ? "Étapes : mode compact (progression + légende) — cliquer pour afficher toutes les étapes"
+                                : "Étapes : mode détaillé — cliquer pour masquer les étapes (progression seule)"
+                            onClicked: backend.updateSettings({ compact_tool_steps: !isCompact })
+                            contentItem: Text {
+                                text: parent.text
+                                color: parent.isCompact ? backend.theme.accent : backend.theme.textMuted
+                                font.pixelSize: 13
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+
+                        ToolButton {
+                            implicitWidth: 30
+                            implicitHeight: 30
                             text: "↙"
                             ToolTip.visible: hovered
                             ToolTip.text: "Basculer en fenêtre flottante"

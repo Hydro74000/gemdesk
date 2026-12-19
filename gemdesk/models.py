@@ -100,21 +100,39 @@ class ConversationsModel(QAbstractListModel):
         self.endResetModel()
 
 
+def _compact_title(raw: str) -> tuple[str, str]:
+    """Return (single_line_title, full_multiline_if_trimmed)."""
+    cleaned = raw.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not cleaned:
+        return "Outil", ""
+    lines = [ln.strip() for ln in cleaned.split("\n") if ln.strip()]
+    first = lines[0] if lines else cleaned
+    if len(lines) > 1 or len(first) > 120:
+        short = (first[:117] + "…") if len(first) > 120 else first
+        return short, cleaned[:1200]
+    return first, ""
+
+
 def update_tool_call_entry(existing: dict[str, Any] | None, tc_update: dict[str, Any]) -> dict[str, Any]:
     """Create or update a normalized tool-call dictionary with safe size caps."""
+    raw_title = str(tc_update.get("title") or "")
+    short_title, extra_detail = _compact_title(raw_title) if raw_title else ("", "")
+
     if existing is None:
         target: dict[str, Any] = {
             "id": str(tc_update.get("toolCallId", "")),
-            "title": str(tc_update.get("title") or "Tool")[:240],
+            "title": short_title or "Outil",
             "kind": str(tc_update.get("kind") or "other"),
             "status": str(tc_update.get("status") or "pending"),
-            "detail": "",
+            "detail": extra_detail,
             "diff": "",
         }
     else:
         target = existing
-        if tc_update.get("title"):
-            target["title"] = str(tc_update["title"])[:240]
+        if short_title:
+            target["title"] = short_title
+        if extra_detail and not target["detail"]:
+            target["detail"] = extra_detail
         if tc_update.get("kind"):
             target["kind"] = str(tc_update["kind"])
         if tc_update.get("status"):

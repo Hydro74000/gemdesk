@@ -60,7 +60,8 @@ Rectangle {
                 color: backend.theme.text
                 font.pixelSize: 12
                 font.weight: Font.Medium
-                elide: Text.ElideMiddle
+                maximumLineCount: 1
+                elide: Text.ElideRight
             }
 
             Rectangle {

@@ -28,8 +28,12 @@ class TestConversationsModel(unittest.TestCase):
         self.assertFalse(model.rename_item("missing", "X"))
 
     def test_update_tool_call_entry_caps_and_updates(self) -> None:
-        entry = update_tool_call_entry(None, {"toolCallId": "tc1", "title": "x" * 500, "status": "in_progress"})
-        self.assertEqual(len(entry["title"]), 240)
+        entry = update_tool_call_entry(None, {"toolCallId": "tc1", "title": "echo hi\nls -la\npwd", "status": "in_progress"})
+        self.assertEqual(entry["title"], "echo hi")
+        self.assertIn("ls -la", entry["detail"])
+        entry2 = update_tool_call_entry(None, {"toolCallId": "tc2", "title": "x" * 500, "status": "in_progress"})
+        self.assertLessEqual(len(entry2["title"]), 120)
+        self.assertTrue(entry2["title"].endswith("…"))
         entry = update_tool_call_entry(
             entry,
             {"toolCallId": "tc1", "status": "completed", "content": [{"type": "text", "text": "A" * 5000}]},

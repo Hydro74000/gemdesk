@@ -16,6 +16,42 @@ Item {
     required property bool streaming
 
     readonly property bool isUser: role === "user"
+    readonly property bool compactSteps: backend.settingsMap.compact_tool_steps !== false
+    property bool stepsExpanded: false
+
+    readonly property var stepsSummary: {
+        var list = root.toolCalls || []
+        var total = list.length
+        var done = 0
+        var errs = 0
+        var inProg = null
+        var last = total > 0 ? list[total - 1] : null
+        for (var i = 0; i < total; i++) {
+            var st = list[i].status || ""
+            if (st === "completed") done++
+            else if (st === "failed" || st === "error") errs++
+            else if (st === "in_progress") inProg = list[i]
+        }
+        var active = inProg || last
+        var ratio = total > 0 ? (done + errs) / total : 0
+        var label = ""
+        if (inProg || root.streaming) {
+            label = "Progression " + (done + errs) + "/" + total + (active && active.title ? (" · " + active.title) : "")
+        } else if (total > 0) {
+            label = total + (total > 1 ? " étapes" : " étape")
+            if (errs > 0) label += " (" + errs + (errs > 1 ? " erreurs)" : " erreur)")
+            if (active && active.title) label += " · " + active.title
+        }
+        return {
+            total: total,
+            done: done,
+            errs: errs,
+            running: Boolean(inProg) || (root.streaming && total > 0 && (done + errs) < total),
+            ratio: ratio,
+            label: label
+        }
+    }
+
     width: ListView.view ? ListView.view.width : 600
     implicitHeight: bubble.implicitHeight + 10
 
@@ -168,13 +204,92 @@ Item {
                 }
             }
 
-            // Tool calls
-            Repeater {
-                model: root.toolCalls || []
-                ToolCallCard {
-                    Layout.fillWidth: true
-                    required property var modelData
-                    tc: modelData
+            // Compact progress bar + caption (default) with on-demand expand
+            Rectangle {
+                Layout.fillWidth: true
+                visible: !root.isUser && root.stepsSummary.total > 0 && root.compactSteps
+                radius: 8
+                color: backend.theme.surfaceAlt
+                border.color: root.stepsSummary.errs > 0 ? backend.theme.danger
+                            : (root.stepsSummary.running ? backend.theme.accent : backend.theme.border)
+                border.width: 1
+                implicitHeight: progCol.implicitHeight + 12
+
+                ColumnLayout {
+                    id: progCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 6
+                    spacing: 5
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 7
+
+                        Rectangle {
+                            width: 7
+                            height: 7
+                            radius: 4
+                            color: root.stepsSummary.errs > 0 ? backend.theme.danger
+                                 : (root.stepsSummary.running ? backend.theme.accent : backend.theme.success)
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.stepsSummary.label
+                            color: backend.theme.text
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                            maximumLineCount: 1
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            text: root.stepsExpanded ? "Masquer ▾" : "Détails ▸"
+                            color: backend.theme.textMuted
+                            font.pixelSize: 10
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 4
+                        radius: 2
+                        color: backend.theme.codeBg
+
+                        Rectangle {
+                            height: parent.height
+                            radius: 2
+                            width: parent.width * Math.max(0.06, Math.min(1, root.stepsSummary.ratio))
+                            color: root.stepsSummary.errs > 0 ? backend.theme.danger
+                                 : (root.stepsSummary.running ? backend.theme.accent : backend.theme.success)
+                        }
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.stepsExpanded = !root.stepsExpanded
+                }
+            }
+
+            // Detailed tool calls (lazily instantiated only in Detailed mode or when expanded)
+            Loader {
+                Layout.fillWidth: true
+                active: !root.isUser && root.stepsSummary.total > 0 && (!root.compactSteps || root.stepsExpanded)
+                visible: active
+                sourceComponent: ColumnLayout {
+                    spacing: 6
+                    Repeater {
+                        model: root.toolCalls || []
+                        ToolCallCard {
+                            Layout.fillWidth: true
+                            required property var modelData
+                            tc: modelData
+                        }
+                    }
                 }
             }
 
