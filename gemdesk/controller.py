@@ -32,6 +32,7 @@ from .desktop_helpers import (
     encode_file_to_acp_block,
     notify,
     read_clipboard,
+    read_clipboard_image,
 )
 from .installer import check_integrations_status, install_integrations
 from .markdown_fmt import markdown_to_qt_html
@@ -1820,6 +1821,36 @@ class GemdeskController(QObject):
         if 0 <= index < len(self._hud_attachments):
             self._hud_attachments.pop(index)
             self.hudStateChanged.emit()
+
+    @Slot(str, result=bool)
+    def pasteImageFromClipboard(self, target: str = "main") -> bool:
+        """If the clipboard contains an image, attach it and return True so Ctrl+V consumes it."""
+        # Fast path via Qt clipboard (works under both Wayland and X11)
+        try:
+            import tempfile
+            from PySide6.QtGui import QGuiApplication
+
+            cb = QGuiApplication.clipboard()
+            md = cb.mimeData() if cb is not None else None
+            if md is not None and md.hasImage():
+                img = cb.image()
+                if not img.isNull():
+                    fd = tempfile.NamedTemporaryFile(prefix="gemdesk-clip-", suffix=".png", delete=False)
+                    path = fd.name
+                    fd.close()
+                    if img.save(path, "PNG"):
+                        self._add_attachment_path(path, target=target)
+                        return True
+                    Path(path).unlink(missing_ok=True)
+        except Exception:
+            pass
+
+        # Fallback via wl-paste for Wayland image MIME types Qt might skip
+        clip = read_clipboard_image()
+        if clip and clip.get("path"):
+            self._add_attachment_path(clip["path"], target=target)
+            return True
+        return False
 
     @Slot(str)
     def attachClipboard(self, target: str = "main") -> None:

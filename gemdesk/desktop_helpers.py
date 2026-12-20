@@ -62,6 +62,45 @@ def copy_to_clipboard(text: str) -> bool:
     return False
 
 
+def read_clipboard_image() -> dict[str, Any] | None:
+    """Read an image from the Wayland clipboard via wl-paste, or return None."""
+    if not command_exists("wl-paste"):
+        return None
+    env = clean_subprocess_env()
+    try:
+        types_proc = subprocess.run(
+            ["wl-paste", "--list-types"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+            env=env,
+        )
+        types = {line.strip() for line in types_proc.stdout.splitlines() if line.strip()}
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+    for img_mime in ("image/png", "image/jpeg", "image/webp"):
+        if img_mime in types:
+            try:
+                proc = subprocess.run(
+                    ["wl-paste", "--type", img_mime],
+                    capture_output=True,
+                    timeout=5,
+                    check=False,
+                    env=env,
+                )
+                if proc.returncode == 0 and proc.stdout:
+                    ext = img_mime.split("/", 1)[1]
+                    fd = tempfile.NamedTemporaryFile(prefix="gemdesk-clip-", suffix=f".{ext}", delete=False)
+                    with fd:
+                        fd.write(proc.stdout)
+                    return {"kind": "image", "path": fd.name, "mime": img_mime, "size": len(proc.stdout)}
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    return None
+
+
 def read_clipboard() -> dict[str, Any]:
     """Read text or image from Wayland clipboard using wl-paste.
 

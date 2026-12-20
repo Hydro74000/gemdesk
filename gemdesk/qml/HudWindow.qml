@@ -380,6 +380,11 @@ Window {
                     font.pixelSize: 14
                     background: null
                     onAccepted: hud.submit()
+                    Keys.onPressed: (event) => {
+                        if (event.matches(StandardKey.Paste) && backend.pasteImageFromClipboard("hud")) {
+                            event.accepted = true
+                        }
+                    }
                 }
 
                 ToolButton {

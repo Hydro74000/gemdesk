@@ -1557,6 +1557,12 @@ ApplicationWindow {
                                 selectByMouse: true
                                 background: null
 
+                                Keys.onPressed: (event) => {
+                                    if (event.matches(StandardKey.Paste) && backend.pasteImageFromClipboard("main")) {
+                                        event.accepted = true
+                                    }
+                                }
+
                                 Keys.onReturnPressed: (event) => {
                                     if (event.modifiers & Qt.ShiftModifier) {
                                         event.accepted = false
