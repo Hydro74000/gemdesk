@@ -60,6 +60,8 @@ Item {
             return '<path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z" fill="none" stroke="' + s + '" stroke-width="1.9" stroke-linejoin="round"/>'
         case "shield":
             return '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="none" stroke="' + s + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+        case "globe":
+            return '<circle cx="12" cy="12" r="10" fill="none" stroke="' + s + '" stroke-width="1.9"/><line x1="2" y1="12" x2="22" y2="12" stroke="' + s + '" stroke-width="1.8"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" fill="none" stroke="' + s + '" stroke-width="1.8"/>'
         default:
             return '<circle cx="12" cy="12" r="5" fill="none" stroke="' + s + '" stroke-width="2"/>'
         }

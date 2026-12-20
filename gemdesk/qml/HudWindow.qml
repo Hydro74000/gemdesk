@@ -34,6 +34,13 @@ Window {
                 Qt.callLater(function() { hudMessagesView.positionViewAtEnd() })
             }
         }
+        function onRequestInsertDraft(draftText, isHud) {
+            if (!isHud) return
+            hudInput.text = hudInput.text.trim()
+                ? (hudInput.text + "\n\n" + draftText)
+                : draftText
+            hudInput.forceActiveFocus()
+        }
     }
 
     function submit() {
@@ -120,6 +127,37 @@ Window {
                         elide: Text.ElideRight
                     }
 
+                    ToolButton {
+                        implicitWidth: 26
+                        implicitHeight: 26
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Gemini Web (Chat) & transfert de contexte"
+                        onClicked: hudWebMenu.open()
+                        contentItem: Item {
+                            IconGlyph { anchors.centerIn: parent; name: "globe"; size: 14; color: backend.theme.text }
+                        }
+                        Menu {
+                            id: hudWebMenu
+                            popupType: Popup.Window
+                            MenuItem {
+                                text: "Ouvrir Gemini Web (fenêtre PWA)"
+                                onTriggered: backend.openGeminiWeb()
+                            }
+                            MenuItem {
+                                text: "Transférer cette Task → Gemini Web…"
+                                onTriggered: backend.prepareTaskToWebBrief()
+                            }
+                            MenuSeparator {}
+                            MenuItem {
+                                text: "Importer presse-papiers Web → brouillon"
+                                onTriggered: backend.importWebClipboardToDraft("current", true)
+                            }
+                            MenuItem {
+                                text: "Importer presse-papiers Web → nouvelle Task"
+                                onTriggered: backend.importWebClipboardToDraft("new", true)
+                            }
+                        }
+                    }
                     ToolButton {
                         implicitWidth: 26
                         implicitHeight: 26
@@ -378,6 +416,17 @@ Window {
                             size: 16
                             color: parent.parent.recActive ? backend.theme.danger : backend.theme.text
                         }
+                    }
+                }
+                ToolButton {
+                    visible: !backend.hudExpanded
+                    implicitWidth: 30
+                    implicitHeight: 30
+                    ToolTip.visible: hovered
+                    ToolTip.text: "Ouvrir Gemini Web (Chat)"
+                    onClicked: backend.openGeminiWeb()
+                    contentItem: Item {
+                        IconGlyph { anchors.centerIn: parent; name: "globe"; size: 15; color: backend.theme.text }
                     }
                 }
                 ToolButton {

@@ -61,6 +61,17 @@ ApplicationWindow {
         function onRequestPromoteMemory(title, body) {
             promoteMemoryDialog.openWith(title, body)
         }
+        function onRequestWebTransferDialog(briefText) {
+            webTransferDialog.openWith(briefText)
+        }
+        function onRequestInsertDraft(draftText, isHud) {
+            if (isHud) return
+            promptInput.text = promptInput.text.trim()
+                ? (promptInput.text + "\n\n" + draftText)
+                : draftText
+            promptInput.forceActiveFocus()
+            promptInput.cursorPosition = promptInput.text.length
+        }
     }
 
     FolderDialog {
@@ -86,6 +97,96 @@ ApplicationWindow {
 
     MemoryDialog {
         id: memoryDialog
+    }
+
+    Dialog {
+        id: webTransferDialog
+        title: "Transférer vers Gemini Web (Chat)"
+        width: 580
+        height: 440
+        modal: true
+        anchors.centerIn: Overlay.overlay
+
+        function openWith(briefText) {
+            webBriefArea.text = briefText || ""
+            open()
+            Qt.callLater(function() {
+                webBriefArea.forceActiveFocus()
+            })
+        }
+
+        background: Rectangle {
+            radius: 10
+            color: backend.theme.card
+            border.color: backend.theme.border
+            border.width: 1
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 8
+
+            Text {
+                Layout.fillWidth: true
+                text: "Vérifiez et modifiez ce brief avant copie : les appels d'outils, journaux bruts, pièces jointes et secrets évidents sont exclus. (Pensez que Klipper garde l'historique du presse-papiers.)"
+                color: backend.theme.textMuted
+                font.pixelSize: 11
+                wrapMode: Text.Wrap
+            }
+
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                TextArea {
+                    id: webBriefArea
+                    color: backend.theme.text
+                    font.pixelSize: 12
+                    wrapMode: TextEdit.Wrap
+                    selectByMouse: true
+                    background: Rectangle {
+                        radius: 6
+                        color: backend.theme.surface
+                        border.color: webBriefArea.activeFocus ? backend.theme.accent : backend.theme.border
+                        border.width: 1
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Button {
+                    text: "Annuler"
+                    onClicked: webTransferDialog.close()
+                }
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: "Copier seul"
+                    onClicked: {
+                        backend.copyBriefOnly(webBriefArea.text)
+                        webTransferDialog.close()
+                    }
+                }
+                Button {
+                    text: "Copier & ouvrir Gemini Web"
+                    background: Rectangle {
+                        radius: 6
+                        color: parent.hovered ? backend.theme.accentHover : backend.theme.accent
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: "#ffffff"
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: {
+                        backend.copyBriefAndOpenWeb(webBriefArea.text)
+                        webTransferDialog.close()
+                    }
+                }
+            }
+        }
     }
 
     Dialog {
@@ -854,6 +955,38 @@ ApplicationWindow {
                             visible: !backend.connected
                             text: "Reconnecter"
                             onClicked: backend.reconnect()
+                        }
+
+                        ToolButton {
+                            implicitWidth: 30
+                            implicitHeight: 30
+                            ToolTip.visible: hovered
+                            ToolTip.text: "Mode Chat (Gemini Web) & transfert de contexte"
+                            onClicked: webChatMenu.open()
+                            contentItem: Item {
+                                IconGlyph { anchors.centerIn: parent; name: "globe"; size: 15; color: backend.theme.text }
+                            }
+                            Menu {
+                                id: webChatMenu
+                                popupType: Popup.Window
+                                MenuItem {
+                                    text: "Ouvrir Gemini Web (fenêtre PWA)"
+                                    onTriggered: backend.openGeminiWeb()
+                                }
+                                MenuItem {
+                                    text: "Transférer cette Task → Gemini Web…"
+                                    onTriggered: backend.prepareTaskToWebBrief()
+                                }
+                                MenuSeparator {}
+                                MenuItem {
+                                    text: "Importer le presse-papiers Web → brouillon (Task courante)"
+                                    onTriggered: backend.importWebClipboardToDraft("current", false)
+                                }
+                                MenuItem {
+                                    text: "Importer le presse-papiers Web → nouvelle Task"
+                                    onTriggered: backend.importWebClipboardToDraft("new", false)
+                                }
+                            }
                         }
 
                         ToolButton {

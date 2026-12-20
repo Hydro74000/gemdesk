@@ -43,6 +43,7 @@ from .memory import (
     promote_to_memory,
     save_memory_entry,
 )
+from .web_chat import build_task_to_web_brief, open_gemini_web, wrap_web_to_task_context
 from .self_update import (
     ReleaseInfo,
     appimage_fingerprint,
@@ -118,6 +119,8 @@ class GemdeskController(QObject):
     accountChanged = Signal()
     memoryChanged = Signal()
     requestPromoteMemory = Signal(str, str)
+    requestWebTransferDialog = Signal(str)
+    requestInsertDraft = Signal(str, bool)
     appUpdateChanged = Signal()
     requestRestart = Signal()
     tierNameChanged = Signal()
@@ -2248,6 +2251,87 @@ class GemdeskController(QObject):
         self.memoryChanged.emit()
         self.errorToast.emit("Mémoire — Erreur", msg)
         return ""
+
+    # ── Gemini Web (PWA Chat) & Context Transfer ──────────────────────────
+
+    def _write_clipboard_safe(self, text: str) -> bool:
+        if copy_to_clipboard(text):
+            return True
+        try:
+            from PySide6.QtGui import QGuiApplication
+
+            cb = QGuiApplication.clipboard()
+            if cb is not None:
+                cb.setText(text)
+                return True
+        except Exception:
+            pass
+        return False
+
+    def _read_clipboard_text_safe(self) -> str:
+        clip = read_clipboard()
+        if clip.get("kind") == "text" and clip.get("text"):
+            return str(clip["text"])
+        try:
+            from PySide6.QtGui import QGuiApplication
+
+            cb = QGuiApplication.clipboard()
+            if cb is not None:
+                return str(cb.text() or "")
+        except Exception:
+            pass
+        return ""
+
+    @Slot()
+    def openGeminiWeb(self) -> None:
+        # Hide HUD because it stays on top of other windows under Wayland/KWin.
+        self.requestHideHud.emit()
+        ok, info = open_gemini_web()
+        if not ok:
+            self.errorToast.emit("Gemini Web", info)
+
+    @Slot()
+    def prepareTaskToWebBrief(self) -> None:
+        brief = build_task_to_web_brief(self._current_session_title, self._messages_model.snapshot())
+        if not self._main_window_active:
+            self.requestHideHud.emit()
+            self.requestShowMain.emit()
+        self.requestWebTransferDialog.emit(brief)
+
+    @Slot(str)
+    def copyBriefOnly(self, brief_text: str) -> None:
+        if not brief_text.strip():
+            return
+        if self._write_clipboard_safe(brief_text):
+            self._toastSignal.emit("Contexte copié", "Collez-le dans Gemini Web (Ctrl+V).")
+        else:
+            self.errorToast.emit("Presse-papiers", "Impossible de copier le texte.")
+
+    @Slot(str)
+    def copyBriefAndOpenWeb(self, brief_text: str) -> None:
+        if brief_text.strip():
+            self._write_clipboard_safe(brief_text)
+        self.requestHideHud.emit()
+        ok, info = open_gemini_web()
+        if ok:
+            self._toastSignal.emit("Gemini Web ouvert", "Contexte copié — collez-le (Ctrl+V) dans votre fil ou Gem.")
+        else:
+            self.errorToast.emit("Gemini Web", info)
+
+    @Slot(str, bool)
+    def importWebClipboardToDraft(self, target_mode: str = "current", is_hud: bool = False) -> None:
+        raw = self._read_clipboard_text_safe()
+        if not raw.strip():
+            self.errorToast.emit("Presse-papiers vide", "Copiez d'abord un extrait depuis Gemini Web.")
+            return
+        wrapped = wrap_web_to_task_context(raw)
+        if target_mode == "new":
+            self.newConversation()
+        if is_hud:
+            self._hud_expanded = True
+            self.hudStateChanged.emit()
+            self.requestShowHud.emit()
+        self.requestInsertDraft.emit(wrapped, is_hud)
 
     # ── AppImage self-update watcher ──────────────────────────────────────
 
