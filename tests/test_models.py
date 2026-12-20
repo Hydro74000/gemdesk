@@ -224,6 +224,33 @@ class TestConversationsModel(unittest.TestCase):
         ctrl.sendHudPrompt("Follow up")
         self.assertEqual(dispatched, ["hud-sess-2"])
 
+    def test_hud_first_prompt_populates_messages_model_on_gui_thread(self) -> None:
+        import sys
+        from unittest.mock import MagicMock
+        from PySide6.QtCore import QCoreApplication
+        from gemdesk.controller import GemdeskController
+
+        _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
+        ctrl = GemdeskController()
+        ctrl._connected = True
+        ctrl._acp = MagicMock()
+        ctrl._current_session_id = ""
+        ctrl._hud_expanded = False
+        ctrl._session_gen = 5
+
+        ctrl._handle_session_created_and_send(
+            {"sessionId": "new-hud-1", "configOptions": []},
+            "5\x00/tmp",
+            "Hello HUD",
+            [],
+            True,
+        )
+        self.assertEqual(ctrl._current_session_id, "new-hud-1")
+        self.assertEqual(ctrl._hud_session_id, "new-hud-1")
+        self.assertEqual(ctrl._messages_model.count(), 2)
+        self.assertEqual(ctrl._messages_model.raw_text(0), "Hello HUD")
+        self.assertEqual(ctrl._active_assistant_row, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

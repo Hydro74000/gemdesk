@@ -75,6 +75,7 @@ class GemdeskController(QObject):
     _acpErrorLog = Signal(str)
     _readySignal = Signal(bool, str)
     _sessionCreatedSignal = Signal(object, str)
+    _sessionCreatedAndSendSignal = Signal(object, str, str, object, bool)
     _sessionLoadedSignal = Signal(object, str)
     _sessionsListedSignal = Signal(object)
     _usageUpdatedSignal = Signal(object)
@@ -232,6 +233,7 @@ class GemdeskController(QObject):
         self._acpErrorLog.connect(self._handle_acp_stderr)
         self._readySignal.connect(self._handle_ready)
         self._sessionCreatedSignal.connect(self._handle_session_created)
+        self._sessionCreatedAndSendSignal.connect(self._handle_session_created_and_send)
         self._sessionLoadedSignal.connect(self._handle_session_loaded)
         self._sessionsListedSignal.connect(self._handle_sessions_listed)
         self._usageUpdatedSignal.connect(self._handle_usage_updated)
@@ -1317,15 +1319,36 @@ class GemdeskController(QObject):
         def worker() -> None:
             try:
                 res = self._acp.session_new(cwd, timeout=25.0)
-                self._sessionCreatedSignal.emit(res, f"{gen}\x00{cwd}")
-                sid = str(res.get("sessionId", ""))
-                if is_hud:
-                    self._hud_session_id = sid
-                self._dispatch_prompt(sid, prompt_text, attachments, is_hud=is_hud)
+                # Marshal session setup + prompt dispatch onto the GUI thread so
+                # `_current_session_id` is set and `_messages_model` is populated
+                # atomically (never cleared by a late queued `_handle_session_created`).
+                self._sessionCreatedAndSendSignal.emit(res, f"{gen}\x00{cwd}", prompt_text, attachments, is_hud)
             except AcpError as exc:
                 self._promptDoneSignal.emit("", {}, str(exc))
 
         threading.Thread(target=worker, daemon=True, name="gemdesk-create-send").start()
+
+    @Slot(object, str, str, object, bool)
+    def _handle_session_created_and_send(
+        self,
+        res: dict[str, Any],
+        cwd_tagged: str,
+        prompt_text: str,
+        attachments: list[dict[str, str]],
+        is_hud: bool,
+    ) -> None:
+        if "\x00" in cwd_tagged:
+            gen_str, _ = cwd_tagged.split("\x00", 1)
+            if int(gen_str) != self._session_gen:
+                return
+        self._handle_session_created(res, cwd_tagged)
+        sid = str(res.get("sessionId", ""))
+        if not sid:
+            self._handle_prompt_done("", {}, "Session ACP invalide.")
+            return
+        if is_hud:
+            self._hud_session_id = sid
+        self._dispatch_prompt(sid, prompt_text, list(attachments or []), is_hud=is_hud)
 
     def _dispatch_prompt(
         self,
