@@ -5,12 +5,52 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
 from .config import clean_subprocess_env
 
 GEMINI_WEB_URL = "https://gemini.google.com/app"
+
+_KWIN_FOCUS_JS_TEMPLATE = r'''
+(function() {
+    const list = workspace.windowList();
+    let best = null;
+    for (const w of list) {
+        const rc = (w.resourceClass || "").toString().toLowerCase();
+        const rn = (w.resourceName || "").toString().toLowerCase();
+        const cap = (w.caption || "").toString().toLowerCase();
+        const isGemdesk = rc.includes("gemdesk") || rn.includes("gemdesk");
+        if (isGemdesk) continue;
+        const isGeminiClass = rc.includes("gemini.google.com") || rc.includes("chrome-gemini");
+        const isBrowser = rc.includes("chrome") || rc.includes("chromium") || rc.includes("brave")
+            || rc.includes("edge") || rc.includes("vivaldi") || rc.includes("firefox") || rn.includes("chrome");
+        const isGeminiCap = /\bgemini\b/.test(cap) && !cap.includes("gemdesk");
+        if (isGeminiClass) {
+            best = w;
+            break;
+        }
+        if (isBrowser && isGeminiCap && best === null) {
+            best = w;
+        }
+    }
+    if (best !== null) {
+        try { best.minimized = false; } catch (e) {}
+        try {
+            if (best.desktops && best.desktops.length > 0 && workspace.currentDesktop
+                && best.desktops.indexOf(workspace.currentDesktop) === -1) {
+                workspace.currentDesktop = best.desktops[0];
+            }
+        } catch (e) {}
+        try { workspace.activeWindow = best; } catch (e) {}
+        callDBus("__BUS_NAME__", "/Focus", "__IFACE__", "Report", "1");
+    } else {
+        callDBus("__BUS_NAME__", "/Focus", "__IFACE__", "Report", "0");
+    }
+})();
+'''
 
 _NATIVE_CHROMIUM_BINS = (
     "google-chrome",
@@ -171,8 +211,132 @@ def find_gemini_web_launcher(
     return []
 
 
-def open_gemini_web(url: str = GEMINI_WEB_URL) -> tuple[bool, str]:
-    """Launch Gemini Web in a standalone PWA/app window (detached, clean env)."""
+_focus_seq = 0
+_focus_lock = threading.Lock()
+
+
+def focus_gemini_web_window(timeout: float = 0.8) -> bool:
+    """Ask KWin 6 (Wayland) via D-Bus scripting to focus an existing Gemini Web window.
+
+    Returns True if a matching window was found and activated, False otherwise.
+    Uses a private GLib MainContext so it never interferes with Qt or GemdeskDBusHost.
+    """
+    global _focus_seq
+    try:
+        import os
+
+        import dbus
+        import dbus.mainloop.glib
+        import dbus.service
+        from gi.repository import GLib
+    except Exception:
+        return False
+
+    with _focus_lock:
+        _focus_seq += 1
+        seq = _focus_seq
+    pid = os.getpid()
+    bus_name_str = f"org.gemdesk.WinFocus_{pid}_{seq}"
+    iface_str = "org.gemdesk.WinFocus"
+    script_name = f"gemdesk_focus_gemini_{pid}_{seq}"
+
+    done = threading.Event()
+    result = [False]
+    script_path = ""
+    loop = None
+    bus = None
+    bus_name_obj = None
+    scripting_iface = None
+
+    try:
+        ml = dbus.mainloop.glib.DBusGMainLoop()
+        bus = dbus.SessionBus(private=True, mainloop=ml)
+        if not bus.name_has_owner("org.kde.KWin"):
+            return False
+
+        class _FocusCallback(dbus.service.Object):
+            @dbus.service.method(iface_str, in_signature="s", out_signature="")
+            def Report(self, code: str) -> None:
+                result[0] = (str(code) == "1")
+                done.set()
+                if loop is not None:
+                    loop.quit()
+
+        bus_name_obj = dbus.service.BusName(bus_name_str, bus)
+        _cb = _FocusCallback(bus, "/Focus")  # noqa: F841
+
+        js = (
+            _KWIN_FOCUS_JS_TEMPLATE
+            .replace("__BUS_NAME__", bus_name_str)
+            .replace("__IFACE__", iface_str)
+        )
+        fd = tempfile.NamedTemporaryFile(prefix="gemdesk-kwin-focus-", suffix=".js", delete=False, mode="w", encoding="utf-8")
+        script_path = fd.name
+        with fd:
+            fd.write(js)
+
+        scripting_obj = bus.get_object("org.kde.KWin", "/Scripting")
+        scripting_iface = dbus.Interface(scripting_obj, "org.kde.kwin.Scripting")
+        scripting_iface.unloadScript(script_name, signature="s")
+        sid = scripting_iface.loadScript(script_path, script_name, signature="ss")
+        if int(sid) < 0:
+            return False
+
+        # If a GLib main loop is already running (e.g. GemdeskDBusHost), it dispatches
+        # our callback automatically; otherwise run a temporary loop for the probe.
+        default_ctx = GLib.MainContext.default()
+        acquired = default_ctx.acquire()
+        t = None
+        if acquired:
+            default_ctx.release()
+            loop = GLib.MainLoop()
+
+            def _run_loop() -> None:
+                if loop is not None:
+                    loop.run()
+
+            t = threading.Thread(target=_run_loop, daemon=True, name="gemdesk-kwin-focus")
+            t.start()
+
+        scripting_iface.start()
+        done.wait(timeout=timeout)
+        if loop is not None:
+            loop.quit()
+        if t is not None:
+            t.join(timeout=0.3)
+        return result[0]
+    except Exception:
+        return False
+    finally:
+        if scripting_iface is not None:
+            try:
+                scripting_iface.unloadScript(script_name, signature="s")
+            except Exception:
+                pass
+        if loop is not None:
+            try:
+                loop.quit()
+            except Exception:
+                pass
+        if bus_name_obj is not None:
+            try:
+                del bus_name_obj
+            except Exception:
+                pass
+        if bus is not None:
+            try:
+                bus.close()
+            except Exception:
+                pass
+        if script_path:
+            Path(script_path).unlink(missing_ok=True)
+
+
+def open_gemini_web(url: str = GEMINI_WEB_URL, *, focus_existing: bool = True) -> tuple[bool, str]:
+    """Focus an existing Gemini Web window if open, otherwise launch a single PWA/app window."""
+    if focus_existing and focus_gemini_web_window():
+        return True, "focused-existing"
+
     cmd = find_gemini_web_launcher(url)
     if not cmd:
         return False, "Aucun navigateur ou xdg-open trouvé."
