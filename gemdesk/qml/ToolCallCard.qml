@@ -104,12 +104,11 @@ Rectangle {
                 border.width: 1
                 implicitHeight: diffText.implicitHeight + 12
 
-                TextEdit {
+                SelectableText {
                     id: diffText
                     anchors.fill: parent
                     anchors.margins: 6
-                    readOnly: true
-                    selectByMouse: true
+                    textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.WrapAnywhere
                     text: root.tc.diff || ""
                     color: backend.theme.text
@@ -135,11 +134,10 @@ Rectangle {
                     contentHeight: detailText.implicitHeight
                     clip: true
 
-                    TextEdit {
+                    SelectableText {
                         id: detailText
                         width: parent.width
-                        readOnly: true
-                        selectByMouse: true
+                        textFormat: TextEdit.PlainText
                         wrapMode: TextEdit.WrapAnywhere
                         text: root.tc.detail || ""
                         color: backend.theme.textMuted

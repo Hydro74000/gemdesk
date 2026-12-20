@@ -1773,12 +1773,12 @@ class GemdeskController(QObject):
     def copyMessage(self, row: int) -> None:
         text = self._messages_model.raw_text(row)
         if text:
-            copy_to_clipboard(text)
+            self._write_clipboard_safe(text)
 
     @Slot(str)
     def copyText(self, text: str) -> None:
         if text:
-            copy_to_clipboard(text)
+            self._write_clipboard_safe(text)
 
     # ── Attachments, Clipboard, Spectacle, Voice ──────────────────────────
 

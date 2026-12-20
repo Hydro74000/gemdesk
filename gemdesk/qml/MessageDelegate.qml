@@ -290,13 +290,13 @@ Item {
                         }
                     }
 
-                    Text {
+                    SelectableText {
                         Layout.fillWidth: true
                         visible: root.thoughtExpanded
                         text: root.thought.trim()
                         color: backend.theme.textMuted
                         font.pixelSize: 11
-                        wrapMode: Text.Wrap
+                        wrapMode: TextEdit.Wrap
                     }
                 }
 
@@ -454,25 +454,25 @@ Item {
                 }
             }
 
-            // Message body (Markdown HTML for assistant, plain selectable text for user)
-            Text {
+            // Message body (selectable Markdown HTML for assistant, plain selectable text for user)
+            SelectableText {
                 Layout.fillWidth: true
                 visible: root.isUser && Boolean(root.rawText)
+                textFormat: TextEdit.PlainText
                 text: root.rawText
                 color: backend.theme.text
                 font.pixelSize: backend.settingsMap.font_size || 13
-                wrapMode: Text.Wrap
+                wrapMode: TextEdit.Wrap
             }
 
-            Text {
+            SelectableText {
                 Layout.fillWidth: true
                 visible: !root.isUser && Boolean(root.htmlText)
-                textFormat: Text.RichText
+                textFormat: TextEdit.RichText
                 text: root.htmlText
                 color: backend.theme.text
                 font.pixelSize: backend.settingsMap.font_size || 13
-                wrapMode: Text.Wrap
-                linkColor: backend.theme.accent
+                wrapMode: TextEdit.Wrap
                 onLinkActivated: (url) => Qt.openUrlExternally(url)
             }
 
