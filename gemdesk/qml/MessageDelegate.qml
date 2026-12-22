@@ -18,7 +18,9 @@ Item {
 
     readonly property bool isUser: role === "user"
     readonly property bool compactSteps: backend.settingsMap.compact_tool_steps !== false
-    property bool stepsExpanded: false
+    // Auto-expand human-readable update_steps checklists by default; keep raw tool-call lists collapsed.
+    property int userStepsOverride: -1  // -1: auto, 0: collapsed, 1: expanded
+    readonly property bool stepsExpanded: userStepsOverride === -1 ? stepsSummary.hasPlan : (userStepsOverride === 1)
     property bool rawToolsExpanded: false
     readonly property string latestThoughtLine: {
         var t = (root.thought || "").replace(/\r\n/g, "\n").trim()
@@ -429,7 +431,7 @@ Item {
                     anchors.top: parent.top
                     height: 36
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.stepsExpanded = !root.stepsExpanded
+                    onClicked: root.userStepsOverride = root.stepsExpanded ? 0 : 1
                 }
             }
 
