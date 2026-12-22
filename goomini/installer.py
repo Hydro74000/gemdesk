@@ -133,15 +133,18 @@ def install_integrations(
 
     log: list[str] = []
     try:
-        # Create target dirs
+        # Create target dirs (skip KDE-specific dirs on GNOME / other desktops)
         dirs = [
             bdir,
             data / "applications",
             data / "icons" / "hicolor" / "scalable" / "apps",
-            data / "krunner" / "dbusplugins",
-            data / "kio" / "servicemenus",
             cfg / "systemd" / "user",
         ]
+        if is_kde:
+            dirs.extend([
+                data / "krunner" / "dbusplugins",
+                data / "kio" / "servicemenus",
+            ])
         for d in dirs:
             d.mkdir(parents=True, exist_ok=True)
 
@@ -167,51 +170,49 @@ def install_integrations(
         for name in ("org.goomini.desktop", "org.goomini.hud.desktop", "org.goomini.hud-new.desktop"):
             shutil.copy2(integ / "desktop" / name, data / "applications" / name)
 
-        # 4. KRunner DBus plugin
-        shutil.copy2(
-            integ / "krunner" / "plasma-runner-goomini.desktop",
-            data / "krunner" / "dbusplugins" / "plasma-runner-goomini.desktop",
-        )
-
-        # 5. Dolphin context menus
-        for name in ("goomini-servicemenu.desktop", "goomini-project-servicemenu.desktop"):
-            dst = data / "kio" / "servicemenus" / name
-            shutil.copy2(integ / "dolphin" / name, dst)
-            _make_executable(dst)
-
-        # 6. systemd --user service
+        # 4. systemd --user service
         shutil.copy2(integ / "systemd" / "goomini.service", cfg / "systemd" / "user" / "goomini.service")
 
-        # 7. Plasmoid (use kpackagetool6 if available, else copy directly)
+        # 5-7. KDE Plasma 6 specific integrations (KRunner, Dolphin, Plasmoid)
         env = clean_subprocess_env()
-        plasmoid_src = integ / "plasmoid" / "org.goomini.quota"
-        plasmoid_installed = False
-        if run_system_tools and shutil.which("kpackagetool6"):
-            check = subprocess.run(
-                ["kpackagetool6", "-t", "Plasma/Applet", "--show", "org.goomini.quota"],
-                capture_output=True,
-                text=True,
-                check=False,
-                env=env,
+        if is_kde:
+            shutil.copy2(
+                integ / "krunner" / "plasma-runner-goomini.desktop",
+                data / "krunner" / "dbusplugins" / "plasma-runner-goomini.desktop",
             )
-            flag = "-u" if check.returncode == 0 else "-i"
-            res = subprocess.run(
-                ["kpackagetool6", "-t", "Plasma/Applet", flag, str(plasmoid_src)],
-                capture_output=True,
-                text=True,
-                check=False,
-                env=env,
-            )
-            if res.returncode == 0:
-                plasmoid_installed = True
-                log.append("Plasmoid installé via kpackagetool6.")
-        if not plasmoid_installed:
-            dst_plasmoid = data / "plasma" / "plasmoids" / "org.goomini.quota"
-            if dst_plasmoid.exists():
-                shutil.rmtree(dst_plasmoid)
-            dst_plasmoid.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(plasmoid_src, dst_plasmoid)
-            log.append("Plasmoid copié dans le dossier utilisateur.")
+            for name in ("goomini-servicemenu.desktop", "goomini-project-servicemenu.desktop"):
+                dst = data / "kio" / "servicemenus" / name
+                shutil.copy2(integ / "dolphin" / name, dst)
+                _make_executable(dst)
+
+            plasmoid_src = integ / "plasmoid" / "org.goomini.quota"
+            plasmoid_installed = False
+            if run_system_tools and shutil.which("kpackagetool6"):
+                check = subprocess.run(
+                    ["kpackagetool6", "-t", "Plasma/Applet", "--show", "org.goomini.quota"],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    env=env,
+                )
+                flag = "-u" if check.returncode == 0 else "-i"
+                res = subprocess.run(
+                    ["kpackagetool6", "-t", "Plasma/Applet", flag, str(plasmoid_src)],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    env=env,
+                )
+                if res.returncode == 0:
+                    plasmoid_installed = True
+                    log.append("Plasmoid installé via kpackagetool6.")
+            if not plasmoid_installed:
+                dst_plasmoid = data / "plasma" / "plasmoids" / "org.goomini.quota"
+                if dst_plasmoid.exists():
+                    shutil.rmtree(dst_plasmoid)
+                dst_plasmoid.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(plasmoid_src, dst_plasmoid)
+                log.append("Plasmoid copié dans le dossier utilisateur.")
 
         # 8. Refresh desktop caches & systemd
         if run_system_tools:

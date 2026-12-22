@@ -102,10 +102,11 @@ class GoominiApp:
         if self._dbus.register():
             set_notification_dispatcher(self._dbus.send_notification)
 
-        # Initial window visibility
+        # Initial window visibility (never start hidden on GNOME when no system tray exists,
+        # unless --minimized was passed explicitly e.g. by systemd --user).
         if initial_hud:
             self.show_hud()
-        elif not (start_minimized or self._settings.start_minimized):
+        elif not (start_minimized or (self._settings.start_minimized and self._tray.is_available())):
             self.show_main()
 
         # Start ACP backend
@@ -179,10 +180,13 @@ class GoominiApp:
         if self._quitting:
             return
         self._persist_window_geometry()
-        if self._settings.close_to_tray:
+        if self._settings.close_to_tray and self._tray.is_available():
             close_event.ignore()
             if self._main_window is not None:
                 self._main_window.hide()
+        else:
+            close_event.accept()
+            self.quit()
 
     def _open_project(self, path: str) -> None:
         self.show_main()

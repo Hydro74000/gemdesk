@@ -548,7 +548,25 @@ Dialog {
         width: 440
         modal: true
         anchors.centerIn: Overlay.overlay
-        standardButtons: Dialog.Cancel | Dialog.Ok
+
+        footer: Rectangle {
+            implicitHeight: 46
+            color: "transparent"
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                Button { text: backend.i18n["common.cancel"]; onClicked: newDialog.reject() }
+                Button {
+                    text: backend.i18n["common.ok"]
+                    onClicked: newDialog.accept()
+                    background: Rectangle { radius: 6; color: parent.hovered ? backend.theme.accentHover : backend.theme.accent }
+                    contentItem: Text { text: parent.text; color: "#ffffff"; font.pixelSize: 12; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                }
+            }
+        }
 
         onAccepted: {
             var scopes = ["system", "project"]

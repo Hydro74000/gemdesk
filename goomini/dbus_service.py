@@ -8,6 +8,7 @@ queued signals.
 
 from __future__ import annotations
 
+import os
 import threading
 from typing import Any, Callable
 
@@ -130,6 +131,7 @@ class GoominiDBusHost(QObject):
         self._objects: list[Any] = []
         self._registered = False
         self._notif_callbacks: dict[int, Callable[[], None]] = {}
+        self._notif_tokens: dict[int, str] = {}
         self._notif_lock = threading.Lock()
         self._glib_idle_add: Any = None
         self._dbus_mod: Any = None
@@ -141,6 +143,10 @@ class GoominiDBusHost(QObject):
             return
         if name == "__notif_click__":
             cb = args[0] if args else None
+            token = str(args[1]) if len(args) > 1 and args[1] else ""
+            if token:
+                # Wayland XDG activation token lets KWin 6 and GNOME Mutter raise/focus Goomini.
+                os.environ["XDG_ACTIVATION_TOKEN"] = token
             if callable(cb):
                 cb()
             return
@@ -312,18 +318,31 @@ class GoominiDBusHost(QObject):
                 def Run(self, match_id: str, action_id: str) -> None:
                     host._dispatchSignal.emit("__krunner_run__", (str(match_id), str(action_id)))
 
+            def _on_activation_token(nid: int, token: str) -> None:
+                with host._notif_lock:
+                    if int(nid) in host._notif_callbacks:
+                        host._notif_tokens[int(nid)] = str(token)
+
             def _on_action_invoked(nid: int, action_key: str) -> None:
                 if not notification_action_triggers_open(str(action_key)):
                     return
                 with host._notif_lock:
                     cb = host._notif_callbacks.get(int(nid))
+                    token = host._notif_tokens.pop(int(nid), "")
                 if cb is not None:
-                    host._dispatchSignal.emit("__notif_click__", (cb,))
+                    host._dispatchSignal.emit("__notif_click__", (cb, token))
 
             def _on_notification_closed(nid: int, _reason: int) -> None:
                 with host._notif_lock:
                     host._notif_callbacks.pop(int(nid), None)
+                    host._notif_tokens.pop(int(nid), None)
 
+            bus.add_signal_receiver(
+                _on_activation_token,
+                signal_name="ActivationToken",
+                dbus_interface="org.freedesktop.Notifications",
+                path="/org/freedesktop/Notifications",
+            )
             bus.add_signal_receiver(
                 _on_action_invoked,
                 signal_name="ActionInvoked",
@@ -376,6 +395,7 @@ class GoominiDBusHost(QObject):
         self._dbus_mod = None
         with self._notif_lock:
             self._notif_callbacks.clear()
+            self._notif_tokens.clear()
         if self._bus is not None:
             try:
                 self._bus.close()

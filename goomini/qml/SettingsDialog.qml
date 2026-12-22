@@ -95,6 +95,13 @@ Dialog {
         })
     }
 
+    onRejected: {
+        // Revert live-previewed appearance controls if user cancels
+        if (backend.language !== root._language) backend.setLanguage(root._language)
+        if (backend.themeMode !== root._themeMode) backend.setThemeMode(root._themeMode)
+        if (backend.uiZoom !== root._uiZoom) backend.setUiZoom(root._uiZoom)
+    }
+
     footer: Rectangle {
         implicitHeight: 50
         color: "transparent"

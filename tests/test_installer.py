@@ -103,6 +103,27 @@ class TestInstaller(unittest.TestCase):
             self.assertEqual(len(st["missing"]), 6)
             self.assertFalse(any("KRunner" in m or "Dolphin" in m or "Plasmoid" in m for m in st["missing"]))
 
+            ok, msg = install_integrations(
+                source_root=project_root(),
+                data_home=root / "share",
+                config_home=root / "config",
+                bin_dir=root / "bin",
+                run_system_tools=False,
+                desktop="gnome",
+            )
+            self.assertTrue(ok, msg)
+            st2 = check_integrations_status(
+                data_home=root / "share",
+                config_home=root / "config",
+                bin_dir=root / "bin",
+                desktop="gnome",
+            )
+            self.assertTrue(st2["installed"])
+            # GNOME install must not clutter KDE-specific directories
+            self.assertFalse((root / "share" / "krunner").exists())
+            self.assertFalse((root / "share" / "kio").exists())
+            self.assertFalse((root / "share" / "plasma").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

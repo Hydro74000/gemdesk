@@ -178,9 +178,9 @@ class GoominiController(QObject):
         self._connected = False
         self._connecting = False
         self._busy = False
-        self._status_text = "Initialisation…"
+        self._status_text = self._i18n.tr("common.in_progress")
         self._current_session_id = ""
-        self._current_session_title = "Nouvelle conversation"
+        self._current_session_title = self._i18n.tr("common.new_conversation")
         self._current_cwd = self._settings.default_cwd
         self._active_assistant_row = -1
         self._active_plan: list[dict[str, Any]] = []
@@ -378,12 +378,12 @@ class GoominiController(QObject):
         self._connected = ok
         self.connectedChanged.emit()
         if ok:
-            self._set_status("Prêt")
+            self._set_status(self._i18n.tr("common.ready"))
             self.refreshConversations()
             if not self._current_session_id:
                 self.newConversation()
         else:
-            self._set_status(f"Hors ligne : {error}")
+            self._set_status(f"{self._i18n.tr('common.offline')} : {error}")
             self.errorToast.emit("Connexion agy acp échouée", error)
 
     @Slot(object)
@@ -608,6 +608,8 @@ class GoominiController(QObject):
 
     @Slot(str)
     def setLanguage(self, code: str) -> None:
+        old_ready = self._i18n.tr("common.ready")
+        old_new = self._i18n.tr("common.new_conversation")
         changed = self._i18n.set_language(code)
         new_cfg = self._i18n.configured_language
         if self._settings.language != new_cfg:
@@ -615,6 +617,11 @@ class GoominiController(QObject):
             save_settings(self._settings)
             self.settingsChanged.emit()
         if changed:
+            if self._status_text == old_ready:
+                self._set_status(self._i18n.tr("common.ready"))
+            if self._current_session_title == old_new:
+                self._current_session_title = self._i18n.tr("common.new_conversation")
+                self.currentSessionChanged.emit()
             self.languageChanged.emit()
 
     @Slot(str, result=str)
@@ -806,7 +813,7 @@ class GoominiController(QObject):
         self.settingsChanged.emit()
 
         self._current_session_id = ""
-        self._current_session_title = "Nouvelle conversation"
+        self._current_session_title = self._i18n.tr("common.new_conversation")
         self._active_assistant_row = -1
         self._last_stream_kind = ""
         self._loading_session = False
@@ -842,13 +849,13 @@ class GoominiController(QObject):
         else:
             cwd = cwd_tagged
         if res.get("_error"):
-            self._set_status("Prêt")
+            self._set_status(self._i18n.tr("common.ready"))
             self.errorToast.emit("Impossible de créer la session", str(res["_error"]))
             return
         self._apply_session_config(res)
         sid = str(res.get("sessionId", ""))
         self._current_session_id = sid
-        self._current_session_title = "Nouvelle conversation"
+        self._current_session_title = self._i18n.tr("common.new_conversation")
         self._current_cwd = cwd
         self._active_assistant_row = -1
         self._last_stream_kind = ""
@@ -860,7 +867,7 @@ class GoominiController(QObject):
         self.currentCwdChanged.emit()
         self.busyChanged.emit()
         self.queueChanged.emit()
-        self._set_status("Prêt")
+        self._set_status(self._i18n.tr("common.ready"))
         self._apply_preferred_defaults_async(sid)
 
     def _apply_preferred_defaults_async(self, sid: str) -> None:
@@ -1574,7 +1581,7 @@ class GoominiController(QObject):
                 timestamp=now_str,
                 streaming=True,
             )
-            if not self._current_session_title or self._current_session_title == "Nouvelle conversation":
+            if not self._current_session_title or self._current_session_title == self._i18n.tr("common.new_conversation"):
                 snippet = (prompt_text or "Pièce jointe").splitlines()[0][:56]
                 self._current_session_title = snippet
                 self.currentSessionChanged.emit()
@@ -1907,7 +1914,7 @@ class GoominiController(QObject):
                 self._hud_status = f"Erreur : {error}" if error else "Terminé"
                 self.hudStateChanged.emit()
             self.busyChanged.emit()
-            self._set_status("Prêt" if not error else "Erreur")
+            self._set_status(self._i18n.tr("common.ready") if not error else self._i18n.tr("common.error"))
         elif st is not None:
             msgs = st["messages"]
             row = int(st.get("active_row", -1))
@@ -2111,12 +2118,30 @@ class GoominiController(QObject):
 
     @Slot(str)
     def attachClipboard(self, target: str = "main") -> None:
+        # 1. Cross-desktop Qt clipboard first (works on GNOME Wayland, KDE Wayland, and X11 without wl-clipboard)
+        if self.pasteImageFromClipboard(target):
+            return
+        try:
+            import tempfile
+            from PySide6.QtGui import QGuiApplication
+
+            cb = QGuiApplication.clipboard()
+            qt_text = str(cb.text() or "") if cb is not None else ""
+            if qt_text.strip():
+                fd = tempfile.NamedTemporaryFile(prefix="goomini-clip-", suffix=".txt", delete=False, mode="w", encoding="utf-8")
+                with fd:
+                    fd.write(qt_text)
+                self._add_attachment_path(fd.name, target=target)
+                return
+        except Exception:
+            pass
+
+        # 2. Wayland wl-paste fallback
         clip = read_clipboard()
         kind = clip.get("kind")
         if kind == "image":
             self._add_attachment_path(clip["path"], target=target)
         elif kind == "text":
-            # Save snippet to temp file so user sees it as an attached chip
             import tempfile
 
             fd = tempfile.NamedTemporaryFile(prefix="goomini-clip-", suffix=".txt", delete=False, mode="w", encoding="utf-8")
@@ -2124,7 +2149,7 @@ class GoominiController(QObject):
                 fd.write(clip["text"])
             self._add_attachment_path(fd.name, target=target)
         else:
-            self.errorToast.emit("Presse-papiers vide", "Aucun texte ni image détecté.")
+            self.errorToast.emit(self._i18n.tr("common.clipboard"), "Aucun texte ni image détecté.")
 
     @Slot(str, str)
     def captureScreenshot(self, mode: str = "region", target: str = "main") -> None:

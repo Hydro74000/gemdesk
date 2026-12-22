@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Goomini
 GenericName=Assistant IA Gemini
-Comment=Intégration desktop KDE Plasma 6 pour Gemini via agy-cli (ACP)
+Comment=Intégration desktop Linux (KDE Plasma & GNOME) pour Gemini via agy-cli (ACP)
 Exec=goomini --show
 Icon=org.goomini
 Terminal=false
@@ -24,5 +24,5 @@ Exec=goomini --show
 
 [Desktop Action capture]
 Name=Capturer l'écran et demander
-Icon=spectacle
+Icon=camera-photo
 Exec=goomini --capture

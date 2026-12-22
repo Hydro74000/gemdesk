@@ -59,8 +59,11 @@ class TestNotifications(unittest.TestCase):
             on_runner_run=lambda *_: None,
         )
         clicked = []
-        host._on_dispatch("__notif_click__", (lambda: clicked.append(True),))
+        host._on_dispatch("__notif_click__", (lambda: clicked.append(True), "wayland-tok-123"))
         self.assertEqual(clicked, [True])
+        import os
+        self.assertEqual(os.environ.get("XDG_ACTIVATION_TOKEN"), "wayland-tok-123")
+        os.environ.pop("XDG_ACTIVATION_TOKEN", None)
 
     def test_controller_open_from_notification_shows_main_and_switches_session(self) -> None:
         _app = QCoreApplication.instance() or QCoreApplication(sys.argv)

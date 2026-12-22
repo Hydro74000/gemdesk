@@ -174,8 +174,11 @@ class GoominiTray:
         self._sync_account()
         self._sync_update()
 
+    def is_available(self) -> bool:
+        return bool(QSystemTrayIcon.isSystemTrayAvailable())
+
     def show(self) -> None:
-        if QSystemTrayIcon.isSystemTrayAvailable():
+        if self.is_available():
             self._tray.show()
 
     def hide(self) -> None:

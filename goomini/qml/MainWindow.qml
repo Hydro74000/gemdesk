@@ -241,7 +241,25 @@ ApplicationWindow {
         height: 430
         modal: true
         anchors.centerIn: Overlay.overlay
-        standardButtons: Dialog.Cancel | Dialog.Save
+
+        footer: Rectangle {
+            implicitHeight: 46
+            color: "transparent"
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                Button { text: backend.i18n["common.cancel"]; onClicked: promoteMemoryDialog.reject() }
+                Button {
+                    text: backend.i18n["common.save"]
+                    onClicked: promoteMemoryDialog.accept()
+                    background: Rectangle { radius: 6; color: parent.hovered ? backend.theme.accentHover : backend.theme.accent }
+                    contentItem: Text { text: parent.text; color: "#ffffff"; font.pixelSize: 12; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                }
+            }
+        }
 
         readonly property var targetOptions: [
             { value: "knowledge", label: backend.i18n["promote.target_knowledge"] },
@@ -379,7 +397,25 @@ ApplicationWindow {
         width: 420
         modal: true
         anchors.centerIn: Overlay.overlay
-        standardButtons: Dialog.Cancel | Dialog.Ok
+
+        footer: Rectangle {
+            implicitHeight: 46
+            color: "transparent"
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                Button { text: backend.i18n["common.cancel"]; onClicked: renameDialog.reject() }
+                Button {
+                    text: backend.i18n["common.ok"]
+                    onClicked: renameDialog.accept()
+                    background: Rectangle { radius: 6; color: parent.hovered ? backend.theme.accentHover : backend.theme.accent }
+                    contentItem: Text { text: parent.text; color: "#ffffff"; font.pixelSize: 12; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                }
+            }
+        }
 
         property string targetSessionId: ""
 
@@ -1545,7 +1581,9 @@ ApplicationWindow {
                                 : (backend.isKdeDesktop ? backend.i18n["install.button_kde"] : backend.i18n["install.button_generic"])
                             enabled: !backend.integrationsInstalling
                             ToolTip.visible: hovered
-                            ToolTip.text: "Éléments manquants : " + backend.integrationsMissing.join(", ")
+                            ToolTip.text: backend.i18n["install.missing"]
+                                .replace("{count}", backend.integrationsMissing.length)
+                                .replace("{items}", backend.integrationsMissing.join(", "))
                             background: Rectangle {
                                 radius: 6
                                 color: parent.hovered ? backend.theme.accentHover : backend.theme.accent
@@ -1854,7 +1892,7 @@ ApplicationWindow {
 
                                             Text {
                                                 Layout.fillWidth: true
-                                                text: (modelData.text || "(Pièce jointe)")
+                                                text: (modelData.text || ("(" + backend.i18n["common.attachment"] + ")"))
                                                     + (modelData.attachmentCount > 0 ? (" [" + modelData.attachmentCount + " PJ]") : "")
                                                 color: backend.theme.text
                                                 font.pixelSize: 11
@@ -1994,6 +2032,7 @@ ApplicationWindow {
                                 }
                                 Menu {
                                     id: shotMenu
+                                    popupType: Popup.Window
                                     MenuItem { text: backend.i18n["composer.shot_region"]; onTriggered: backend.captureScreenshot("region", "main") }
                                     MenuItem { text: backend.i18n["composer.shot_active"]; onTriggered: backend.captureScreenshot("active", "main") }
                                     MenuItem { text: backend.i18n["composer.shot_full"]; onTriggered: backend.captureScreenshot("full", "main") }

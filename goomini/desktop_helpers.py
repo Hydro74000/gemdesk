@@ -312,7 +312,7 @@ def _capture_screenshot_portal(mode: str = "region", timeout: float = 120.0) -> 
             "",
             {
                 "handle_token": token,
-                "interactive": dbus.Boolean(mode == "region"),
+                "interactive": dbus.Boolean(mode in ("region", "active")),
             },
         )
         if not done.wait(timeout=timeout):
