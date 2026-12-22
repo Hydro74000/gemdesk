@@ -101,6 +101,7 @@ class Settings:
     recent_projects: list[str] = field(default_factory=list)
     show_thinking_expanded: bool = False
     compact_tool_steps: bool = True
+    sidebar_collapsed: bool = False
     font_size: int = 13
     install_prompt_dismissed: bool = False
     check_updates_enabled: bool = True

@@ -20,6 +20,7 @@ class TestInstaller(unittest.TestCase):
                 data_home=root / "share",
                 config_home=root / "config",
                 bin_dir=root / "bin",
+                desktop="kde",
             )
             self.assertFalse(st["installed"])
             self.assertGreaterEqual(len(st["missing"]), 9)

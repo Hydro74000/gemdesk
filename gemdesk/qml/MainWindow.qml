@@ -13,6 +13,13 @@ ApplicationWindow {
     title: "Gemdesk — " + backend.currentSessionTitle
     color: backend.theme.windowBg
     visible: false
+    readonly property bool sidebarCollapsed: backend.settingsMap.sidebar_collapsed === true
+
+    Shortcut {
+        sequence: "Ctrl+B"
+        context: Qt.WindowShortcut
+        onActivated: backend.updateSettings({ sidebar_collapsed: !win.sidebarCollapsed })
+    }
 
     palette.window: backend.theme.windowBg
     palette.windowText: backend.theme.text
@@ -516,21 +523,258 @@ ApplicationWindow {
         anchors.fill: parent
         spacing: 0
 
-        // ── Sidebar ──────────────────────────────────────────────────────
+        // ── Sidebar (collapsible to icon rail with hover tooltips) ──────
         Rectangle {
             Layout.fillHeight: true
-            Layout.preferredWidth: 276
+            Layout.preferredWidth: win.sidebarCollapsed ? 52 : 276
             color: backend.theme.sidebar
+            clip: true
 
+            Behavior on Layout.preferredWidth {
+                NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+            }
+
+            // Collapsed icon-only rail
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.topMargin: 10
+                anchors.bottomMargin: 10
+                anchors.leftMargin: 6
+                anchors.rightMargin: 6
+                spacing: 8
+                visible: win.sidebarCollapsed
+
+                ToolButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 34
+                    implicitHeight: 34
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 250
+                    ToolTip.text: "Déplier le panneau latéral (Ctrl+B)"
+                    onClicked: backend.updateSettings({ sidebar_collapsed: false })
+                    contentItem: Item {
+                        IconGlyph { anchors.centerIn: parent; name: "sidebar"; size: 17; color: backend.theme.text }
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: parent.hovered ? backend.theme.cardHover : "transparent"
+                    }
+                }
+
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    width: 28
+                    height: 28
+                    radius: 8
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: "#4285f4" }
+                        GradientStop { position: 1.0; color: "#8e44ad" }
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        text: "✦"
+                        color: "#ffffff"
+                        font.pixelSize: 15
+                        font.weight: Font.Bold
+                    }
+                    ToolTip.visible: railBrandHover.containsMouse
+                    ToolTip.delay: 250
+                    ToolTip.text: "Gemdesk" + (backend.accountEmail ? ("\n" + backend.accountEmail) : "")
+                    MouseArea {
+                        id: railBrandHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.updateSettings({ sidebar_collapsed: false })
+                    }
+                }
+
+                ToolButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 34
+                    implicitHeight: 34
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 250
+                    ToolTip.text: "Nouvelle conversation"
+                    onClicked: backend.newConversation()
+                    background: Rectangle {
+                        radius: 8
+                        color: parent.hovered ? backend.theme.accentHover : backend.theme.accent
+                    }
+                    contentItem: Item {
+                        IconGlyph { anchors.centerIn: parent; name: "plus"; size: 17; color: "#ffffff" }
+                    }
+                }
+
+                ToolButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 34
+                    implicitHeight: 34
+                    enabled: !backend.accountSwitching
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 250
+                    ToolTip.text: backend.accountEmail
+                        ? ("Changer de compte (" + backend.accountEmail + ")")
+                        : "Se connecter / changer de compte Google"
+                    onClicked: backend.switchAccount()
+                    contentItem: Item {
+                        IconGlyph { anchors.centerIn: parent; name: "switch"; size: 16; color: backend.theme.textMuted }
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: parent.hovered ? backend.theme.cardHover : "transparent"
+                    }
+                }
+
+                ToolButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 34
+                    implicitHeight: 34
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 250
+                    ToolTip.text: "Ouvrir le HUD rapide"
+                    onClicked: backend.requestShowHud()
+                    contentItem: Item {
+                        IconGlyph { anchors.centerIn: parent; name: "hud"; size: 16; color: backend.theme.textMuted }
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: parent.hovered ? backend.theme.cardHover : "transparent"
+                    }
+                }
+
+                Item { Layout.fillHeight: true }
+
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    width: 36
+                    height: 30
+                    radius: 7
+                    color: railQuotaMouse.containsMouse ? backend.theme.cardHover : backend.theme.surface
+                    border.color: backend.theme.border
+                    border.width: 1
+                    ToolTip.visible: railQuotaMouse.containsMouse
+                    ToolTip.delay: 250
+                    ToolTip.text: "Quota 5h : " + (backend.quota5hPercent >= 0 ? backend.quota5hPercent + "%" : "—")
+                        + " · Sem. : " + (backend.quotaWeeklyPercent >= 0 ? backend.quotaWeeklyPercent + "%" : "—")
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        spacing: 2
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: backend.quota5hPercent >= 0 ? (backend.quota5hPercent + "%") : "—"
+                            color: backend.theme.text
+                            font.pixelSize: 9
+                            font.weight: Font.Bold
+                        }
+                        Rectangle {
+                            Layout.alignment: Qt.AlignHCenter
+                            width: 24
+                            height: 3
+                            radius: 2
+                            color: backend.theme.surfaceAlt
+                            Rectangle {
+                                height: parent.height
+                                radius: 2
+                                width: parent.width * Math.max(0, Math.min(1, backend.quota5hPercent / 100.0))
+                                color: backend.quota5hPercent < 15 ? backend.theme.danger
+                                     : backend.quota5hPercent < 35 ? backend.theme.warning
+                                     : backend.theme.accent
+                            }
+                        }
+                    }
+                    MouseArea {
+                        id: railQuotaMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            backend.refreshUsage()
+                            usagePopover.open()
+                        }
+                    }
+                }
+
+                ToolButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 34
+                    implicitHeight: 34
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 250
+                    ToolTip.text: "Dossier projet : " + backend.currentCwd
+                    onClicked: folderDialog.open()
+                    contentItem: Item {
+                        IconGlyph { anchors.centerIn: parent; name: "folder"; size: 16; color: backend.theme.accent }
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: parent.hovered ? backend.theme.cardHover : "transparent"
+                    }
+                }
+
+                ToolButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 34
+                    implicitHeight: 34
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 250
+                    ToolTip.text: "Actualiser les conversations"
+                    onClicked: backend.refreshConversations()
+                    contentItem: Item {
+                        IconGlyph { anchors.centerIn: parent; name: "refresh"; size: 15; color: backend.theme.text }
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: parent.hovered ? backend.theme.cardHover : "transparent"
+                    }
+                }
+
+                ToolButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 34
+                    implicitHeight: 34
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 250
+                    ToolTip.text: "Mémoire & Règles agy (Système + Projet)"
+                    onClicked: memoryDialog.open()
+                    contentItem: Item {
+                        IconGlyph { anchors.centerIn: parent; name: "brain"; size: 16; color: backend.theme.text }
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: parent.hovered ? backend.theme.cardHover : "transparent"
+                    }
+                }
+
+                ToolButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 34
+                    implicitHeight: 34
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 250
+                    ToolTip.text: "Paramètres"
+                    onClicked: settingsDialog.open()
+                    contentItem: Item {
+                        IconGlyph { anchors.centerIn: parent; name: "settings"; size: 16; color: backend.theme.text }
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: parent.hovered ? backend.theme.cardHover : "transparent"
+                    }
+                }
+            }
+
+            // Expanded full sidebar
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 10
                 spacing: 10
+                visible: !win.sidebarCollapsed
 
                 // Brand header
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: 6
 
                     Rectangle {
                         width: 28
@@ -589,6 +833,17 @@ ApplicationWindow {
                         onClicked: backend.requestShowHud()
                         contentItem: Item {
                             IconGlyph { anchors.centerIn: parent; name: "hud"; size: 15; color: backend.theme.textMuted }
+                        }
+                    }
+
+                    ToolButton {
+                        implicitWidth: 28
+                        implicitHeight: 28
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Replier le panneau latéral (Ctrl+B)"
+                        onClicked: backend.updateSettings({ sidebar_collapsed: true })
+                        contentItem: Item {
+                            IconGlyph { anchors.centerIn: parent; name: "sidebar"; size: 15; color: backend.theme.textMuted }
                         }
                     }
                 }

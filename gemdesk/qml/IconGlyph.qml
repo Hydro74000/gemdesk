@@ -62,6 +62,8 @@ Item {
             return '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="none" stroke="' + s + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
         case "globe":
             return '<circle cx="12" cy="12" r="10" fill="none" stroke="' + s + '" stroke-width="1.9"/><line x1="2" y1="12" x2="22" y2="12" stroke="' + s + '" stroke-width="1.8"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" fill="none" stroke="' + s + '" stroke-width="1.8"/>'
+        case "sidebar":
+            return '<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="' + s + '" stroke-width="2"/><line x1="9" y1="4" x2="9" y2="20" stroke="' + s + '" stroke-width="2"/>'
         default:
             return '<circle cx="12" cy="12" r="5" fill="none" stroke="' + s + '" stroke-width="2"/>'
         }
