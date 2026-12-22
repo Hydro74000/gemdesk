@@ -19,6 +19,7 @@ Intégration desktop complète pour **Linux (KDE Plasma 6 & GNOME / Wayland)** a
 ## Fonctionnalités
 
 - **Fenêtre principale (PySide6 / Qt 6 QML)** :
+  - **8 langues (détection auto + changement en direct)** : `FR`, `EN`, `DE`, `NL`, `ES`, `PT`, `日本語`, `繁體中文` (catalogues JSON par ID dans `goomini/i18n/`).
   - Thème **Auto / Clair / Sombre** (suit automatiquement `~/.config/kdeglobals` ou le portail XDG / GNOME par défaut), basculable en 1 clic depuis l'en-tête.
   - **Paramètres compacts en 4 onglets** (*Général*, *Apparence*, *Bureau*, *Compte & MAJ*) avec **zoom d'interface en direct** (`75%`–`150%`, `Ctrl++` / `Ctrl+-` / `Ctrl+0`) et persistance complète dans `~/.config/goomini/settings.json` (taille/position de fenêtre, panneau latéral replié, zoom, thème).
   - **Panneau latéral rétractable** (`Ctrl+B`) en rail d'icônes avec infobulles au survol.
@@ -34,8 +35,9 @@ Intégration desktop complète pour **Linux (KDE Plasma 6 & GNOME / Wayland)** a
 - **HUD rapide & fenêtre flottante** : barre déclenchée par raccourci global (`Meta+Shift+G` pour reprendre, `Meta+Ctrl+G` pour une nouvelle conversation), bascule fluide **barre rapide ↔ fenêtre flottante ↔ Full UI**.
 - **Barre système (systray)** : statut en direct (vert / bleu / orange permission / rouge hors ligne), résumé du quota, changement de compte Google et actions rapides.
 - **Intégrations KDE Plasma 6** : plugin **KRunner** (`gem <question>`, `ai <question>`, `? <question>`), menus contextuels **Dolphin**, **Plasmoid** `org.goomini.quota`.
+- **Intégrations GNOME (zero-touch)** : raccourcis globaux auto-enregistrés via `gsettings` (`<Super><Shift>g` / `<Super><Control>g`), scripts clic droit **Nautilus**.
 - **Service `systemd --user`** : lancement automatique en arrière-plan pour un accès instantané.
-- **Zéro dépendance PyPI externe** : fonctionne directement avec `/usr/bin/python3` et `PySide6` sur Bazzite/Fedora Kinoite.
+- **Zéro dépendance PyPI externe** : fonctionne directement avec `/usr/bin/python3` et `PySide6` sur Bazzite / Fedora Kinoite / Silverblue.
 
 ## Installation utilisateur (sans modifier le système immutable)
 
@@ -93,7 +95,7 @@ Dans **Configuration du système → Raccourcis → Applications** (KDE) ou **Pa
 ./packaging/build_appimage.sh
 ```
 
-Produit `dist/Goomini-0.4.0-x86_64.AppImage` embarquant Python, PySide6/Qt 6, QML, `dbus-python`, GLib et toutes les intégrations (seul `agy-cli` reste externe, et reste mis à jour directement depuis Paramètres → *Compte & MAJ* → « Mettre à jour agy »).
+Produit `dist/Goomini-0.4.1-x86_64.AppImage` embarquant Python, PySide6/Qt 6, QML, `dbus-python`, GLib et toutes les intégrations (seul `agy-cli` reste externe, et reste mis à jour directement depuis Paramètres → *Compte & MAJ* → « Mettre à jour agy »).
 
 L'AppImage embarque les métadonnées **AppStream** (`org.goomini.metainfo.xml`), `X-AppImage-Version` et les informations **zsync** (`gh-releases-zsync`) : compatible nativement avec **Gear Lever**, **AppImageUpdate**, **Zap** et **AM**.
 
