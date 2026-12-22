@@ -1899,10 +1899,17 @@ class GoominiController(QObject):
                 "Goomini — Réponse prête",
                 error or preview or "La tâche est terminée.",
                 urgency="normal",
+                on_click=lambda sid=session_id: self._open_from_notification(sid),
             )
 
         self.refreshConversations()
         self.refreshUsage()
+
+    def _open_from_notification(self, session_id: str = "") -> None:
+        """Reopen the main window (and focus the related conversation if any) on notification click."""
+        self.requestShowMain.emit()
+        if session_id and session_id != self._current_session_id and session_id not in self._deleted_session_ids:
+            self.openConversation(session_id)
 
     # ── Permissions ───────────────────────────────────────────────────────
 
@@ -1932,7 +1939,13 @@ class GoominiController(QObject):
         self.pendingPermissionChanged.emit()
         self._set_status("En attente d'autorisation…")
         if self._settings.notifications and self._settings.notify_on_permission:
-            notify("Goomini — Autorisation requise", entry["title"], urgency="critical", timeout_ms=10000)
+            notify(
+                "Goomini — Autorisation requise",
+                entry["title"],
+                urgency="critical",
+                timeout_ms=10000,
+                on_click=lambda sid=entry["sessionId"]: self._open_from_notification(sid),
+            )
         if not self._main_window_active and not self._hud_turn_active:
             self.requestShowMain.emit()
 
@@ -2582,6 +2595,7 @@ class GoominiController(QObject):
                 notify(
                     "Goomini mis à jour",
                     "Une nouvelle version de l'AppImage a été détectée. Cliquez sur Redémarrer pour l'appliquer.",
+                    on_click=lambda: self._open_from_notification(),
                 )
 
     @Slot()
@@ -2651,7 +2665,11 @@ class GoominiController(QObject):
         self._app_update_status = f"Nouvelle version disponible : {rel.version} ({rel.channel})"
         self.appUpdateChanged.emit()
         if self._settings.notifications:
-            notify("Goomini — Mise à jour disponible", f"Version {rel.version} ({rel.channel}) prête à installer.")
+            notify(
+                "Goomini — Mise à jour disponible",
+                f"Version {rel.version} ({rel.channel}) prête à installer.",
+                on_click=lambda: self._open_from_notification(),
+            )
 
     @Slot()
     def downloadAndInstallUpdate(self) -> None:
@@ -2689,7 +2707,7 @@ class GoominiController(QObject):
             self._appimage_timer.stop()
             self.errorToast.emit("Mise à jour installée", "Cliquez sur Redémarrer pour appliquer la nouvelle version.")
             if self._settings.notifications:
-                notify("Goomini mis à jour", msg)
+                notify("Goomini mis à jour", msg, on_click=lambda: self._open_from_notification())
         else:
             self.errorToast.emit("Mise à jour échouée", msg)
         self.appUpdateChanged.emit()

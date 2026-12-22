@@ -16,6 +16,14 @@ from PySide6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
 
 from . import DBUS_APP_PATH, DBUS_RUNNER_PATH, DBUS_SERVICE, __version__
 
+_URGENCY_BYTES = {"low": 0, "normal": 1, "critical": 2}
+_MAX_PENDING_NOTIFICATIONS = 64
+
+
+def notification_action_triggers_open(action_key: str) -> bool:
+    """Return True if a Freedesktop notification action key should reopen Goomini."""
+    return str(action_key) in ("default", "open")
+
 
 def match_krunner_query(
     query: str,
@@ -121,15 +129,88 @@ class GoominiDBusHost(QObject):
         self._bus_name: Any = None
         self._objects: list[Any] = []
         self._registered = False
+        self._notif_callbacks: dict[int, Callable[[], None]] = {}
+        self._notif_lock = threading.Lock()
+        self._glib_idle_add: Any = None
+        self._dbus_mod: Any = None
 
     @Slot(str, object)
     def _on_dispatch(self, name: str, args: tuple[Any, ...]) -> None:
         if name == "__krunner_run__":
             self._on_runner_run(str(args[0]), str(args[1]))
             return
+        if name == "__notif_click__":
+            cb = args[0] if args else None
+            if callable(cb):
+                cb()
+            return
         handler = self._handlers.get(name)
         if handler:
             handler(*args)
+
+    def send_notification(
+        self,
+        title: str,
+        body: str,
+        *,
+        icon: str = "org.goomini",
+        urgency: str = "normal",
+        timeout_ms: int = 5000,
+        on_click: Callable[[], None] | None = None,
+    ) -> bool:
+        """Send a clickable Freedesktop D-Bus notification on the host's GLib loop.
+
+        Returns True if scheduled over D-Bus, False if caller should fall back to notify-send.
+        """
+        if not self._registered or self._bus is None or self._glib_idle_add is None or self._dbus_mod is None:
+            return False
+
+        dbus = self._dbus_mod
+        bus = self._bus
+        urg_byte = _URGENCY_BYTES.get(str(urgency).lower(), 1)
+        actions = ["default", "Ouvrir"] if on_click is not None else []
+        expire = int(timeout_ms)
+
+        def _do_notify() -> bool:
+            try:
+                if not bus.name_has_owner("org.freedesktop.Notifications"):
+                    return False
+                obj = bus.get_object("org.freedesktop.Notifications", "/org/freedesktop/Notifications")
+                iface = dbus.Interface(obj, "org.freedesktop.Notifications")
+                hints = dbus.Dictionary(
+                    {
+                        "urgency": dbus.Byte(urg_byte),
+                        "desktop-entry": dbus.String("org.goomini"),
+                    },
+                    signature="sv",
+                )
+                nid = int(
+                    iface.Notify(
+                        dbus.String("Goomini"),
+                        dbus.UInt32(0),
+                        dbus.String(icon),
+                        dbus.String(title),
+                        dbus.String(body),
+                        dbus.Array(actions, signature="s"),
+                        hints,
+                        dbus.Int32(expire),
+                    )
+                )
+                if on_click is not None and nid > 0:
+                    with self._notif_lock:
+                        if len(self._notif_callbacks) >= _MAX_PENDING_NOTIFICATIONS:
+                            oldest = next(iter(self._notif_callbacks))
+                            self._notif_callbacks.pop(oldest, None)
+                        self._notif_callbacks[nid] = on_click
+            except Exception:
+                pass
+            return False
+
+        try:
+            self._glib_idle_add(_do_notify)
+            return True
+        except Exception:
+            return False
 
     def register(self) -> bool:
         try:
@@ -231,8 +312,35 @@ class GoominiDBusHost(QObject):
                 def Run(self, match_id: str, action_id: str) -> None:
                     host._dispatchSignal.emit("__krunner_run__", (str(match_id), str(action_id)))
 
+            def _on_action_invoked(nid: int, action_key: str) -> None:
+                if not notification_action_triggers_open(str(action_key)):
+                    return
+                with host._notif_lock:
+                    cb = host._notif_callbacks.get(int(nid))
+                if cb is not None:
+                    host._dispatchSignal.emit("__notif_click__", (cb,))
+
+            def _on_notification_closed(nid: int, _reason: int) -> None:
+                with host._notif_lock:
+                    host._notif_callbacks.pop(int(nid), None)
+
+            bus.add_signal_receiver(
+                _on_action_invoked,
+                signal_name="ActionInvoked",
+                dbus_interface="org.freedesktop.Notifications",
+                path="/org/freedesktop/Notifications",
+            )
+            bus.add_signal_receiver(
+                _on_notification_closed,
+                signal_name="NotificationClosed",
+                dbus_interface="org.freedesktop.Notifications",
+                path="/org/freedesktop/Notifications",
+            )
+
             self._bus = bus
             self._bus_name = bus_name
+            self._dbus_mod = dbus
+            self._glib_idle_add = GLib.idle_add
             self._objects = [_AppObj(bus, DBUS_APP_PATH), _RunnerObj(bus, DBUS_RUNNER_PATH)]
             self._loop = GLib.MainLoop()
             ok_box[0] = True
@@ -264,6 +372,10 @@ class GoominiDBusHost(QObject):
                 pass
         self._objects.clear()
         self._bus_name = None
+        self._glib_idle_add = None
+        self._dbus_mod = None
+        with self._notif_lock:
+            self._notif_callbacks.clear()
         if self._bus is not None:
             try:
                 self._bus.close()

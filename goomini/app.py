@@ -15,6 +15,7 @@ from . import APP_ID
 from .config import load_settings, project_root
 from .controller import GoominiController
 from .dbus_service import GoominiDBusHost
+from .desktop_helpers import set_notification_dispatcher
 from .tray import GoominiTray
 
 
@@ -97,7 +98,8 @@ class GoominiApp:
             get_prefix=lambda: self._settings.krunner_prefix,
             on_runner_run=self._controller.handle_krunner_run,
         )
-        self._dbus.register()
+        if self._dbus.register():
+            set_notification_dispatcher(self._dbus.send_notification)
 
         # Initial window visibility
         if initial_hud:
@@ -147,6 +149,11 @@ class GoominiApp:
     def show_main(self) -> None:
         if self._main_window is None:
             return
+        try:
+            if self._main_window.windowState() & Qt.WindowState.WindowMinimized:
+                self._main_window.showNormal()
+        except Exception:
+            pass
         self._main_window.show()
         self._main_window.raise_()
         self._main_window.requestActivate()
@@ -195,6 +202,7 @@ class GoominiApp:
             return
         self._quitting = True
         self._tray.hide()
+        set_notification_dispatcher(None)
         self._dbus.unregister()
         self._controller.shutdown()
         if self._hud_window is not None:

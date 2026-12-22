@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .config import clean_subprocess_env, detect_desktop_environment
 
@@ -17,13 +17,43 @@ TEXT_MAX_BYTES = 256 * 1024
 IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 AUDIO_MIME_TYPES = {"audio/wav", "audio/x-wav", "audio/mpeg", "audio/ogg", "audio/flac", "audio/webm"}
 
+_notification_dispatcher: Callable[..., bool] | None = None
+
+
+def set_notification_dispatcher(dispatcher: Callable[..., bool] | None) -> None:
+    """Register the D-Bus notification dispatcher so clicked notifications reopen Goomini."""
+    global _notification_dispatcher
+    _notification_dispatcher = dispatcher
+
 
 def command_exists(name: str) -> bool:
     return shutil.which(name) is not None
 
 
-def notify(title: str, body: str, *, icon: str = "org.goomini", urgency: str = "normal", timeout_ms: int = 5000) -> None:
-    """Send a desktop notification via notify-send."""
+def notify(
+    title: str,
+    body: str,
+    *,
+    icon: str = "org.goomini",
+    urgency: str = "normal",
+    timeout_ms: int = 5000,
+    on_click: Callable[[], None] | None = None,
+) -> None:
+    """Send a desktop notification (clickable via Freedesktop D-Bus when available, else notify-send)."""
+    dispatcher = _notification_dispatcher
+    if dispatcher is not None:
+        try:
+            if dispatcher(
+                title,
+                body,
+                icon=icon,
+                urgency=urgency,
+                timeout_ms=timeout_ms,
+                on_click=on_click,
+            ):
+                return
+        except Exception:
+            pass
     if not command_exists("notify-send"):
         return
     try:
