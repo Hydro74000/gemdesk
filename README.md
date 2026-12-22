@@ -92,7 +92,7 @@ Dans **Configuration du système → Raccourcis → Applications** (KDE) ou **Pa
 ./packaging/build_appimage.sh
 ```
 
-Produit `dist/Goomini-0.3.2-x86_64.AppImage` embarquant Python, PySide6/Qt 6, QML, `dbus-python`, GLib et toutes les intégrations (seul `agy-cli` reste externe, et reste mis à jour directement depuis Paramètres → *Compte & MAJ* → « Mettre à jour agy »).
+Produit `dist/Goomini-0.4.0-x86_64.AppImage` embarquant Python, PySide6/Qt 6, QML, `dbus-python`, GLib et toutes les intégrations (seul `agy-cli` reste externe, et reste mis à jour directement depuis Paramètres → *Compte & MAJ* → « Mettre à jour agy »).
 
 L'AppImage embarque les métadonnées **AppStream** (`org.goomini.metainfo.xml`), `X-AppImage-Version` et les informations **zsync** (`gh-releases-zsync`) : compatible nativement avec **Gear Lever**, **AppImageUpdate**, **Zap** et **AM**.
 

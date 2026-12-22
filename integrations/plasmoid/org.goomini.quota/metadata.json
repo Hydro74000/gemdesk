@@ -13,7 +13,7 @@
         "Id": "org.goomini.quota",
         "License": "MIT",
         "Name": "Goomini Quota",
-        "Version": "0.3.2"
+        "Version": "0.4.0"
     },
     "X-Plasma-API-Minimum-Version": "6.0"
 }
