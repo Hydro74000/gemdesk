@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Nautilus right-click script: attach selected files/folders to Goomini
+LAUNCHER="$HOME/.local/bin/goomini"
+[ -x "$LAUNCHER" ] || LAUNCHER="goomini"
+
+PATHS=()
+if [ -n "${NAUTILUS_SCRIPT_SELECTED_FILE_PATHS:-}" ]; then
+  while IFS= read -r line; do
+    [ -n "$line" ] && PATHS+=("$line")
+  done <<< "$NAUTILUS_SCRIPT_SELECTED_FILE_PATHS"
+elif [ "$#" -gt 0 ]; then
+  PATHS=("$@")
+fi
+
+if [ "${#PATHS[@]}" -gt 0 ]; then
+  exec "$LAUNCHER" --attach "${PATHS[@]}"
+fi

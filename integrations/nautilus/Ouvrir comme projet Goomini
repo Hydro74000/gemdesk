@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Nautilus right-click script: open selected folder (or current directory) as a Goomini project
+LAUNCHER="$HOME/.local/bin/goomini"
+[ -x "$LAUNCHER" ] || LAUNCHER="goomini"
+
+TARGET=""
+if [ -n "${NAUTILUS_SCRIPT_SELECTED_FILE_PATHS:-}" ]; then
+  FIRST="$(printf '%s\n' "$NAUTILUS_SCRIPT_SELECTED_FILE_PATHS" | head -n 1)"
+  if [ -d "$FIRST" ]; then
+    TARGET="$FIRST"
+  elif [ -n "$FIRST" ]; then
+    TARGET="$(dirname "$FIRST")"
+  fi
+elif [ "$#" -gt 0 ]; then
+  if [ -d "$1" ]; then
+    TARGET="$1"
+  else
+    TARGET="$(dirname "$1")"
+  fi
+fi
+
+if [ -z "$TARGET" ] && [ -n "${NAUTILUS_SCRIPT_CURRENT_URI:-}" ]; then
+  TARGET="$(python3 -c 'import sys, urllib.parse; u=urllib.parse.urlparse(sys.argv[1]); print(urllib.parse.unquote(u.path) if u.scheme=="file" else "")' "$NAUTILUS_SCRIPT_CURRENT_URI")"
+fi
+
+if [ -n "$TARGET" ] && [ -d "$TARGET" ]; then
+  exec "$LAUNCHER" --project-dir "$TARGET"
+fi

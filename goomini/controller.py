@@ -2352,6 +2352,11 @@ class GoominiController(QObject):
                     "Intégration KDE installée",
                     "Raccourcis (Meta+Shift+G / Meta+Ctrl+G), KRunner, Dolphin et Plasmoid prêts !",
                 )
+            elif self._desktop_env == "gnome":
+                self.errorToast.emit(
+                    "Intégration GNOME installée",
+                    "Raccourcis (Meta+Shift+G / Meta+Ctrl+G), scripts Nautilus et service systemd prêts !",
+                )
             else:
                 self.errorToast.emit(
                     "Intégration bureau installée",

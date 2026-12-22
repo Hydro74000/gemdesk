@@ -48,7 +48,6 @@
   "common.system": "Sistema",
   "common.project": "Projeto",
   "common.tool": "Ferramenta",
-
   "header.fork_tooltip": "Fazer fork desta conversa (/fork)",
   "header.web_tooltip": "Gemini Web (Chat) e transferência de contexto",
   "header.web_open": "Abrir Gemini Web (janela PWA)",
@@ -64,7 +63,6 @@
   "header.theme_light": "Claro",
   "header.theme_dark": "Escuro",
   "header.float_tooltip": "Alternar para janela flutuante",
-
   "sidebar.expand_tooltip": "Expandir barra lateral (Ctrl+B)",
   "sidebar.collapse_tooltip": "Recolher barra lateral (Ctrl+B)",
   "sidebar.new_button": "+ Nova conversa",
@@ -80,7 +78,6 @@
   "sidebar.refresh_tooltip": "Atualizar conversas",
   "sidebar.memory_tooltip": "Memória e regras agy (Sistema + Projeto)",
   "sidebar.settings_tooltip": "Configurações",
-
   "welcome.subtitle_kde": "Gemini integrado nativamente ao KDE Plasma 6 via agy-cli (ACP).",
   "welcome.subtitle_gnome": "Gemini integrado ao GNOME via agy-cli (ACP).",
   "welcome.subtitle_linux": "Gemini integrado ao seu desktop Linux via agy-cli (ACP).",
@@ -90,7 +87,6 @@
   "welcome.action_mic": "Ditado por voz",
   "welcome.action_dir": "Abrir um projeto",
   "welcome.drop_overlay": "Solte seus arquivos para anexá-los ao Gemini",
-
   "composer.placeholder": "Escreva para o Gemini… (Enter para enviar, Shift+Enter para nova linha)",
   "composer.placeholder_busy": "Gerando… Enter: colocar na fila · Ctrl+Enter: enviar agora",
   "composer.recording": "Gravando voz… {duration}",
@@ -113,7 +109,6 @@
   "composer.mode_tooltip": "Modo de permissão",
   "composer.folder_dialog": "Escolher pasta do projeto",
   "composer.file_dialog": "Anexar um ou mais arquivos",
-
   "message.streaming": "● em andamento…",
   "message.thinking_status": "Pensando…",
   "message.reasoning": "Raciocínio",
@@ -129,7 +124,6 @@
   "message.error_plural": " ({errs} erros)",
   "message.raw_tools_show": "Mostrar {count} chamadas técnicas ▸",
   "message.raw_tools_hide": "Ocultar {count} chamadas técnicas ▾",
-
   "question.sent": "Respostas enviadas",
   "question.title_single": "Pergunta",
   "question.title_multi": "Perguntas ({count})",
@@ -139,9 +133,7 @@
   "question.other_label": "Outra (resposta livre)",
   "question.other_placeholder": "Digite sua resposta…",
   "question.submit": "Enviar respostas",
-
   "permission.title_fallback": "Permissão necessária",
-
   "hud.empty": "Novo chat flutuante — escreva abaixo",
   "hud.placeholder": "Pergunte ao Gemini… (Enter para enviar, Esc para ocultar)",
   "hud.placeholder_expanded": "Continuar a conversa… (Enter para enviar)",
@@ -154,7 +146,6 @@
   "hud.hide_tooltip": "Ocultar (Esc)",
   "hud.web_import_current": "Importar área de transf. Web → rascunho",
   "hud.web_import_new": "Importar área de transf. Web → nova Tarefa",
-
   "settings.title": "Configurações do Goomini",
   "settings.tab_general": "Geral",
   "settings.tab_appearance": "Aparência",
@@ -197,7 +188,6 @@
   "settings.channel_stable": "Estável",
   "settings.channel_unstable": "Unstable",
   "settings.auto_check_updates": "Verificar atualizações automaticamente",
-
   "install.dialog_title_kde": "Instalar integração KDE Plasma?",
   "install.dialog_title_gnome": "Instalar integração GNOME?",
   "install.dialog_title_generic": "Instalar integração de desktop?",
@@ -205,26 +195,23 @@
   "install.dialog_body_generic": "O Goomini ainda não está totalmente integrado ao seu desktop. Instalar componentes do usuário agora (sem alterar o sistema)?",
   "install.missing": "Faltando ({count}): {items}",
   "install.summary_kde": "Ativa: Meta+Shift+G (HUD) e Meta+Ctrl+G (Novo chat), plugin KRunner, menus Dolphin e Plasmoid.",
+  "install.summary_gnome": "Ativa automaticamente: atalhos Meta+Shift+G / Meta+Ctrl+G (gsettings), scripts do Nautilus, entradas de aplicativo e serviço systemd --user.",
   "install.summary_generic": "Instala: ~/.local/bin/goomini, ícone, entradas de aplicativo (incl. HUD) e serviço systemd --user.",
   "install.banner_kde": "Integração KDE incompleta ({count} faltando: atalhos, KRunner, Dolphin, Plasmoid)",
   "install.banner_generic": "Integração de desktop incompleta ({count} faltando: lançador, entradas de desktop, systemd)",
   "install.button_kde": "Instalar integração KDE",
   "install.button_generic": "Instalar integração",
-
   "update.downloading": "Baixando Goomini {version}… {pct}%",
   "update.available": "Nova versão do Goomini disponível: {version}",
   "update.button": "Atualizar",
   "update.view_release": "Ver lançamento",
   "update.ready_banner": "Nova versão do AppImage detectada — reinicie para aplicar.",
-
   "rename.title": "Renomear conversa",
   "rename.label": "Novo título:",
-
   "web.dialog_title": "Transferir para Gemini Web (Chat)",
   "web.dialog_hint": "Revise e edite este resumo antes de copiar: chamadas de ferramentas, logs brutos, anexos e segredos óbvios são excluídos.",
   "web.copy_only": "Apenas copiar",
   "web.copy_and_open": "Copiar e abrir Gemini Web",
-
   "promote.title": "Promover para memória",
   "promote.label_title": "Título (nome da nota ou regra):",
   "promote.placeholder_title": "ex. Notas de acesso SSH",
@@ -237,7 +224,6 @@
   "promote.trigger_model": "Por contexto (model_decision)",
   "promote.trigger_always": "Sempre ativa (always_on)",
   "promote.trigger_manual": "Manual (manual)",
-
   "memory.title": "Memória e regras agy",
   "memory.new": "+ Novo",
   "memory.search_placeholder": "Filtrar regras / notas…",
@@ -263,11 +249,9 @@
   "memory.type_rule": "Regra modular (rules/*.md)",
   "memory.type_file": "Arquivo independente (AGENTS.md / GEMINI.md)",
   "memory.type_knowledge": "Nota knowledge (sistema)",
-
   "usage.title": "Cotas e uso",
   "usage.window_5h": "Janela de 5h",
   "usage.window_weekly": "Semanal",
-
   "tray.open": "Abrir Goomini",
   "tray.hud": "Barra rápida (HUD)",
   "tray.hud_new": "Novo chat rápido (HUD)",
@@ -286,7 +270,6 @@
   "tray.quota_label": "Cota Gemini: {p5}% (5h) · {pw}% (sem.)",
   "tray.quota_empty": "Cota: —",
   "tray.account_switching": "Conta: trocando…",
-
   "notify.response_ready": "Goomini — Resposta pronta",
   "notify.task_done": "A tarefa foi concluída.",
   "notify.permission_required": "Goomini — Permissão necessária",

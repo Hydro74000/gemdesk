@@ -48,7 +48,6 @@
   "common.system": "系統",
   "common.project": "專案",
   "common.tool": "工具",
-
   "header.fork_tooltip": "分支此對話 (/fork)",
   "header.web_tooltip": "Gemini Web（聊天）與上下文傳遞",
   "header.web_open": "開啟 Gemini Web（PWA 視窗）",
@@ -64,7 +63,6 @@
   "header.theme_light": "淺色",
   "header.theme_dark": "深色",
   "header.float_tooltip": "切換為浮動視窗",
-
   "sidebar.expand_tooltip": "展開側邊欄 (Ctrl+B)",
   "sidebar.collapse_tooltip": "收合側邊欄 (Ctrl+B)",
   "sidebar.new_button": "+ 新對話",
@@ -80,7 +78,6 @@
   "sidebar.refresh_tooltip": "重新整理對話",
   "sidebar.memory_tooltip": "agy 記憶與規則（系統 + 專案）",
   "sidebar.settings_tooltip": "設定",
-
   "welcome.subtitle_kde": "透過 agy-cli (ACP) 原生整合至 KDE Plasma 6 的 Gemini。",
   "welcome.subtitle_gnome": "透過 agy-cli (ACP) 整合至 GNOME 的 Gemini。",
   "welcome.subtitle_linux": "透過 agy-cli (ACP) 整合至 Linux 桌面的 Gemini。",
@@ -90,7 +87,6 @@
   "welcome.action_mic": "語音聽寫",
   "welcome.action_dir": "開啟專案",
   "welcome.drop_overlay": "放下檔案以附加至 Gemini",
-
   "composer.placeholder": "傳訊息給 Gemini…（Enter 傳送，Shift+Enter 換行）",
   "composer.placeholder_busy": "產生中… Enter：排隊 · Ctrl+Enter：立即傳送",
   "composer.recording": "語音錄製中… {duration}",
@@ -113,7 +109,6 @@
   "composer.mode_tooltip": "權限模式",
   "composer.folder_dialog": "選擇專案資料夾",
   "composer.file_dialog": "附加一個或多個檔案",
-
   "message.streaming": "● 進行中…",
   "message.thinking_status": "思考中…",
   "message.reasoning": "推理過程",
@@ -129,7 +124,6 @@
   "message.error_plural": "（{errs} 個錯誤）",
   "message.raw_tools_show": "顯示 {count} 個技術呼叫 ▸",
   "message.raw_tools_hide": "隱藏 {count} 個技術呼叫 ▾",
-
   "question.sent": "已傳送回覆",
   "question.title_single": "問題",
   "question.title_multi": "問題（{count}）",
@@ -139,9 +133,7 @@
   "question.other_label": "其他（自訂回覆）",
   "question.other_placeholder": "請輸入您的回覆…",
   "question.submit": "傳送回覆",
-
   "permission.title_fallback": "需要授權",
-
   "hud.empty": "新浮動聊天 — 請於下方輸入",
   "hud.placeholder": "詢問 Gemini…（Enter 傳送，Esc 隱藏）",
   "hud.placeholder_expanded": "繼續對話…（Enter 傳送）",
@@ -154,7 +146,6 @@
   "hud.hide_tooltip": "隱藏 (Esc)",
   "hud.web_import_current": "匯入 Web 剪貼簿 → 草稿",
   "hud.web_import_new": "匯入 Web 剪貼簿 → 新任務",
-
   "settings.title": "Goomini 設定",
   "settings.tab_general": "一般",
   "settings.tab_appearance": "外觀",
@@ -197,7 +188,6 @@
   "settings.channel_stable": "穩定版",
   "settings.channel_unstable": "Unstable",
   "settings.auto_check_updates": "自動檢查更新",
-
   "install.dialog_title_kde": "要安裝 KDE Plasma 整合嗎？",
   "install.dialog_title_gnome": "要安裝 GNOME 整合嗎？",
   "install.dialog_title_generic": "要安裝桌面整合嗎？",
@@ -205,26 +195,23 @@
   "install.dialog_body_generic": "Goomini 尚未完整整合至您的桌面。是否立即安裝使用者元件（不會修改系統）？",
   "install.missing": "缺少（{count}）：{items}",
   "install.summary_kde": "啟用：Meta+Shift+G (HUD) 與 Meta+Ctrl+G（新對話）、KRunner 外掛、Dolphin 選單與 Plasmoid。",
+  "install.summary_gnome": "自動啟用：Meta+Shift+G / Meta+Ctrl+G 快速鍵 (gsettings)、Nautilus 右鍵指令碼、桌面項目與 systemd --user 服務。",
   "install.summary_generic": "安裝：~/.local/bin/goomini、圖示、桌面項目（含 HUD）與 systemd --user 服務。",
   "install.banner_kde": "KDE 整合未完成（缺少 {count} 項：快速鍵、KRunner、Dolphin、Plasmoid）",
   "install.banner_generic": "桌面整合未完成（缺少 {count} 項：啟動器、桌面項目、systemd）",
   "install.button_kde": "安裝 KDE 整合",
   "install.button_generic": "安裝整合",
-
   "update.downloading": "正在下載 Goomini {version}… {pct}%",
   "update.available": "有可用的新版 Goomini：{version}",
   "update.button": "更新",
   "update.view_release": "檢視版本",
   "update.ready_banner": "偵測到新版本 AppImage — 重新啟動即可套用。",
-
   "rename.title": "重新命名對話",
   "rename.label": "新標題：",
-
   "web.dialog_title": "傳遞至 Gemini Web（聊天）",
   "web.dialog_hint": "複製前請檢查並編輯摘要：已排除工具呼叫、原始日誌、附件與明顯機密資訊。",
   "web.copy_only": "僅複製",
   "web.copy_and_open": "複製並開啟 Gemini Web",
-
   "promote.title": "升為記憶",
   "promote.label_title": "標題（筆記或規則名稱）：",
   "promote.placeholder_title": "例如：SSH 連線筆記",
@@ -237,7 +224,6 @@
   "promote.trigger_model": "依情境自動 (model_decision)",
   "promote.trigger_always": "一律啟用 (always_on)",
   "promote.trigger_manual": "手動 (manual)",
-
   "memory.title": "agy 記憶與規則",
   "memory.new": "+ 新增",
   "memory.search_placeholder": "篩選規則 / 筆記…",
@@ -263,11 +249,9 @@
   "memory.type_rule": "模組化規則 (rules/*.md)",
   "memory.type_file": "獨立檔案 (AGENTS.md / GEMINI.md)",
   "memory.type_knowledge": "知識筆記（系統）",
-
   "usage.title": "配額與使用量",
   "usage.window_5h": "5 小時區間",
   "usage.window_weekly": "每週",
-
   "tray.open": "開啟 Goomini",
   "tray.hud": "快速列 (HUD)",
   "tray.hud_new": "新快速聊天 (HUD)",
@@ -286,7 +270,6 @@
   "tray.quota_label": "Gemini 配額：{p5}% (5h) · {pw}% (週)",
   "tray.quota_empty": "配額：—",
   "tray.account_switching": "帳戶：切換中…",
-
   "notify.response_ready": "Goomini — 回覆已就緒",
   "notify.task_done": "任務已完成。",
   "notify.permission_required": "Goomini — 需要授權",

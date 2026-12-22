@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import os
 import shutil
 import stat
@@ -10,6 +11,105 @@ from pathlib import Path
 from typing import Any
 
 from .config import clean_subprocess_env, detect_desktop_environment, project_root, xdg_config_home, xdg_data_home
+
+GNOME_MEDIA_KEYS_SCHEMA = "org.gnome.settings-daemon.plugins.media-keys"
+GNOME_CUSTOM_KB_SCHEMA = "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding"
+GNOME_KB_BASE = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings"
+GNOME_KB_HUD_PATH = f"{GNOME_KB_BASE}/goomini-hud/"
+GNOME_KB_HUD_NEW_PATH = f"{GNOME_KB_BASE}/goomini-hud-new/"
+NAUTILUS_SCRIPTS = (
+    "Envoyer vers Goomini",
+    "Analyser avec Goomini",
+    "Ouvrir comme projet Goomini",
+)
+
+
+def parse_gsettings_str_list(raw: str) -> list[str]:
+    """Parse a gsettings string array output like `@as []` or `['a', 'b']`."""
+    text = raw.strip()
+    if not text or text == "@as []":
+        return []
+    if text.startswith("@as "):
+        text = text[4:].strip()
+    try:
+        parsed = ast.literal_eval(text)
+        if isinstance(parsed, (list, tuple)):
+            return [str(x) for x in parsed if str(x)]
+    except (SyntaxError, ValueError):
+        pass
+    return []
+
+
+def format_gsettings_str_list(items: list[str]) -> str:
+    if not items:
+        return "@as []"
+    escaped = ", ".join("'" + s.replace("'", "\\'") + "'" for s in items)
+    return f"[{escaped}]"
+
+
+def merge_custom_keybindings(existing_raw: str, additions: list[str]) -> list[str]:
+    """Return existing GNOME custom keybinding paths plus additions without duplicates."""
+    merged = parse_gsettings_str_list(existing_raw)
+    for path in additions:
+        if path not in merged:
+            merged.append(path)
+    return merged
+
+
+def remove_custom_keybindings(existing_raw: str, removals: list[str]) -> list[str]:
+    drop = set(removals)
+    return [p for p in parse_gsettings_str_list(existing_raw) if p not in drop]
+
+
+def register_gnome_keybindings(launcher_path: Path, *, env: dict[str, str] | None = None) -> tuple[bool, str]:
+    """Register Goomini HUD global shortcuts in GNOME Settings via gsettings (non-destructive)."""
+    if not shutil.which("gsettings"):
+        return False, "gsettings introuvable"
+    sub_env = env or clean_subprocess_env()
+    try:
+        cur = subprocess.run(
+            ["gsettings", "get", GNOME_MEDIA_KEYS_SCHEMA, "custom-keybindings"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+            env=sub_env,
+        )
+        if cur.returncode != 0:
+            return False, (cur.stderr or cur.stdout).strip() or "schema GNOME indisponible"
+
+        merged = merge_custom_keybindings(cur.stdout, [GNOME_KB_HUD_PATH, GNOME_KB_HUD_NEW_PATH])
+        specs = (
+            (GNOME_KB_HUD_PATH, "Goomini HUD", f"{launcher_path} --toggle-hud", "<Super><Shift>g"),
+            (GNOME_KB_HUD_NEW_PATH, "Goomini HUD (Nouvelle)", f"{launcher_path} --toggle-hud-new", "<Super><Control>g"),
+        )
+        for path, name, command, binding in specs:
+            schema_path = f"{GNOME_CUSTOM_KB_SCHEMA}:{path}"
+            for key, val in (("name", name), ("command", command), ("binding", binding)):
+                res = subprocess.run(
+                    ["gsettings", "set", schema_path, key, val],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                    check=False,
+                    env=sub_env,
+                )
+                if res.returncode != 0:
+                    return False, (res.stderr or res.stdout).strip() or f"échec gsettings {key}"
+
+        upd = subprocess.run(
+            ["gsettings", "set", GNOME_MEDIA_KEYS_SCHEMA, "custom-keybindings", format_gsettings_str_list(merged)],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+            env=sub_env,
+        )
+        if upd.returncode != 0:
+            return False, (upd.stderr or upd.stdout).strip() or "échec mise à jour custom-keybindings"
+        return True, "Raccourcis GNOME enregistrés (<Super><Shift>g / <Super><Control>g)."
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, str(exc)
 
 
 def _bin_dir() -> Path:
@@ -74,6 +174,10 @@ def check_integrations_status(
             ("Menu Dolphin (Dossiers)", data / "kio" / "servicemenus" / "goomini-project-servicemenu.desktop", False),
             ("Plasmoid Goomini Quota", data / "plasma" / "plasmoids" / "org.goomini.quota" / "metadata.json", False),
         ])
+    elif env_desktop == "gnome":
+        nautilus_dir = data / "nautilus" / "scripts" / "Goomini"
+        for name in NAUTILUS_SCRIPTS:
+            checks.append((f"Script Nautilus ({name})", nautilus_dir / name, True))
 
     missing: list[str] = []
     stale_launcher = False
@@ -145,6 +249,8 @@ def install_integrations(
                 data / "krunner" / "dbusplugins",
                 data / "kio" / "servicemenus",
             ])
+        elif env_desktop == "gnome":
+            dirs.append(data / "nautilus" / "scripts" / "Goomini")
         for d in dirs:
             d.mkdir(parents=True, exist_ok=True)
 
@@ -213,6 +319,20 @@ def install_integrations(
                 dst_plasmoid.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(plasmoid_src, dst_plasmoid)
                 log.append("Plasmoid copié dans le dossier utilisateur.")
+        elif env_desktop == "gnome":
+            # Nautilus right-click scripts submenu (zero-dependency, works on immutable distros)
+            nautilus_src = integ / "nautilus"
+            nautilus_dst = data / "nautilus" / "scripts" / "Goomini"
+            nautilus_dst.mkdir(parents=True, exist_ok=True)
+            for name in NAUTILUS_SCRIPTS:
+                src = nautilus_src / name
+                dst = nautilus_dst / name
+                shutil.copy2(src, dst)
+                _make_executable(dst)
+            log.append("Menus contextuels Nautilus installés.")
+            if run_system_tools:
+                kb_ok, kb_msg = register_gnome_keybindings(launcher, env=env)
+                log.append(kb_msg if kb_ok else f"Raccourcis GNOME non enregistrés : {kb_msg}")
 
         # 8. Refresh desktop caches & systemd
         if run_system_tools:

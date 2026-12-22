@@ -48,7 +48,6 @@
   "common.system": "Système",
   "common.project": "Projet",
   "common.tool": "Outil",
-
   "header.fork_tooltip": "Forker cette conversation (/fork)",
   "header.web_tooltip": "Mode Chat (Gemini Web) & transfert de contexte",
   "header.web_open": "Ouvrir Gemini Web (fenêtre PWA)",
@@ -64,7 +63,6 @@
   "header.theme_light": "Clair",
   "header.theme_dark": "Sombre",
   "header.float_tooltip": "Basculer en fenêtre flottante",
-
   "sidebar.expand_tooltip": "Déplier le panneau latéral (Ctrl+B)",
   "sidebar.collapse_tooltip": "Replier le panneau latéral (Ctrl+B)",
   "sidebar.new_button": "+ Nouvelle conversation",
@@ -80,7 +78,6 @@
   "sidebar.refresh_tooltip": "Actualiser les conversations",
   "sidebar.memory_tooltip": "Mémoire & Règles agy (Système + Projet)",
   "sidebar.settings_tooltip": "Paramètres",
-
   "welcome.subtitle_kde": "Gemini intégré nativement à KDE Plasma 6 via agy-cli (ACP).",
   "welcome.subtitle_gnome": "Gemini intégré à GNOME via agy-cli (ACP).",
   "welcome.subtitle_linux": "Gemini intégré à votre bureau Linux via agy-cli (ACP).",
@@ -90,7 +87,6 @@
   "welcome.action_mic": "Dictée vocale",
   "welcome.action_dir": "Ouvrir un projet",
   "welcome.drop_overlay": "Déposez vos fichiers pour les joindre à Gemini",
-
   "composer.placeholder": "Écrivez à Gemini… (Entrée pour envoyer, Maj+Entrée pour une ligne)",
   "composer.placeholder_busy": "Réponse en cours… Entrée : mettre en file · Ctrl+Entrée : pousser immédiatement",
   "composer.recording": "Enregistrement vocal… {duration}",
@@ -113,7 +109,6 @@
   "composer.mode_tooltip": "Mode de permission",
   "composer.folder_dialog": "Choisir un dossier projet",
   "composer.file_dialog": "Joindre un ou plusieurs fichiers",
-
   "message.streaming": "● en cours…",
   "message.thinking_status": "Réflexion…",
   "message.reasoning": "Raisonnement",
@@ -129,7 +124,6 @@
   "message.error_plural": " ({errs} erreurs)",
   "message.raw_tools_show": "Voir les {count} appels techniques ▸",
   "message.raw_tools_hide": "Masquer les {count} appels techniques ▾",
-
   "question.sent": "Réponses envoyées",
   "question.title_single": "Question",
   "question.title_multi": "Questions ({count})",
@@ -139,9 +133,7 @@
   "question.other_label": "Autre (réponse libre)",
   "question.other_placeholder": "Précisez votre réponse…",
   "question.submit": "Envoyer les réponses",
-
   "permission.title_fallback": "Autorisation requise",
-
   "hud.empty": "Nouvelle discussion flottante — écrivez ci-dessous",
   "hud.placeholder": "Demander à Gemini… (Entrée pour envoyer, Échap pour masquer)",
   "hud.placeholder_expanded": "Continuer la discussion… (Entrée pour envoyer)",
@@ -154,7 +146,6 @@
   "hud.hide_tooltip": "Masquer (Échap)",
   "hud.web_import_current": "Importer presse-papiers Web → brouillon",
   "hud.web_import_new": "Importer presse-papiers Web → nouvelle Task",
-
   "settings.title": "Paramètres Goomini",
   "settings.tab_general": "Général",
   "settings.tab_appearance": "Apparence",
@@ -197,7 +188,6 @@
   "settings.channel_stable": "Stable",
   "settings.channel_unstable": "Unstable",
   "settings.auto_check_updates": "Vérifier les mises à jour automatiquement",
-
   "install.dialog_title_kde": "Installer l'intégration KDE Plasma ?",
   "install.dialog_title_gnome": "Installer l'intégration GNOME ?",
   "install.dialog_title_generic": "Installer l'intégration bureau ?",
@@ -205,26 +195,23 @@
   "install.dialog_body_generic": "Goomini n'est pas encore complètement intégré à votre bureau. Voulez-vous installer maintenant les composants utilisateur (sans modifier le système) ?",
   "install.missing": "Manquants ({count}) : {items}",
   "install.summary_kde": "Raccourcis activés : Meta+Shift+G (HUD) et Meta+Ctrl+G (Nouvelle discussion), plugin KRunner, menus Dolphin et Plasmoid.",
+  "install.summary_gnome": "Raccourcis activés automatiquement (Meta+Shift+G / Meta+Ctrl+G via gsettings), scripts clic droit Nautilus, entrées d'application et service systemd --user.",
   "install.summary_generic": "Composants installés : lanceur ~/.local/bin/goomini, icône, entrées d'application (dont HUD) et service systemd --user.",
   "install.banner_kde": "Intégration KDE incomplète ({count} élément(s) manquant(s) : raccourcis, KRunner, Dolphin, Plasmoid)",
   "install.banner_generic": "Intégration bureau incomplète ({count} élément(s) manquant(s) : lanceur, entrées bureau, systemd)",
   "install.button_kde": "Installer l'intégration KDE",
   "install.button_generic": "Installer l'intégration",
-
   "update.downloading": "Téléchargement de Goomini {version}… {pct}%",
   "update.available": "Nouvelle version Goomini disponible : {version}",
   "update.button": "Mettre à jour",
   "update.view_release": "Voir la release",
   "update.ready_banner": "Nouvelle version de l'AppImage détectée — redémarrez pour l'appliquer.",
-
   "rename.title": "Renommer la conversation",
   "rename.label": "Nouveau titre :",
-
   "web.dialog_title": "Transférer vers Gemini Web (Chat)",
   "web.dialog_hint": "Vérifiez et modifiez ce brief avant copie : les appels d'outils, journaux bruts, pièces jointes et secrets évidents sont exclus. (Pensez que Klipper garde l'historique du presse-papiers.)",
   "web.copy_only": "Copier seul",
   "web.copy_and_open": "Copier & ouvrir Gemini Web",
-
   "promote.title": "Promouvoir en mémoire",
   "promote.label_title": "Titre (nom de la note ou règle) :",
   "promote.placeholder_title": "Ex. Accès SSH Jonsbo",
@@ -237,7 +224,6 @@
   "promote.trigger_model": "Auto selon le contexte (model_decision)",
   "promote.trigger_always": "Toujours active (always_on)",
   "promote.trigger_manual": "Manuelle (manual)",
-
   "memory.title": "Mémoire & Règles agy",
   "memory.new": "+ Nouveau",
   "memory.search_placeholder": "Filtrer les règles / notes…",
@@ -263,11 +249,9 @@
   "memory.type_rule": "Règle modulaire (rules/*.md)",
   "memory.type_file": "Fichier autonome (AGENTS.md / GEMINI.md)",
   "memory.type_knowledge": "Note knowledge (système)",
-
   "usage.title": "Quotas & Utilisation",
   "usage.window_5h": "Fenêtre 5h",
   "usage.window_weekly": "Hebdomadaire",
-
   "tray.open": "Ouvrir Goomini",
   "tray.hud": "Barre rapide (HUD)",
   "tray.hud_new": "Nouvelle discussion rapide (HUD)",
@@ -286,7 +270,6 @@
   "tray.quota_label": "Quota Gemini : {p5}% (5h) · {pw}% (sem.)",
   "tray.quota_empty": "Quota : —",
   "tray.account_switching": "Compte : changement en cours…",
-
   "notify.response_ready": "Goomini — Réponse prête",
   "notify.task_done": "La tâche est terminée.",
   "notify.permission_required": "Goomini — Autorisation requise",

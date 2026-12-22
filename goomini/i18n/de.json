@@ -48,7 +48,6 @@
   "common.system": "System",
   "common.project": "Projekt",
   "common.tool": "Werkzeug",
-
   "header.fork_tooltip": "Diese Unterhaltung forken (/fork)",
   "header.web_tooltip": "Gemini Web (Chat) & Kontexttransfer",
   "header.web_open": "Gemini Web öffnen (PWA-Fenster)",
@@ -64,7 +63,6 @@
   "header.theme_light": "Hell",
   "header.theme_dark": "Dunkel",
   "header.float_tooltip": "In schwebendes Fenster wechseln",
-
   "sidebar.expand_tooltip": "Seitenleiste ausklappen (Strg+B)",
   "sidebar.collapse_tooltip": "Seitenleiste einklappen (Strg+B)",
   "sidebar.new_button": "+ Neue Unterhaltung",
@@ -80,7 +78,6 @@
   "sidebar.refresh_tooltip": "Unterhaltungen aktualisieren",
   "sidebar.memory_tooltip": "agy-Speicher & Regeln (System + Projekt)",
   "sidebar.settings_tooltip": "Einstellungen",
-
   "welcome.subtitle_kde": "Gemini nativ in KDE Plasma 6 über agy-cli (ACP) integriert.",
   "welcome.subtitle_gnome": "Gemini in GNOME über agy-cli (ACP) integriert.",
   "welcome.subtitle_linux": "Gemini in Ihren Linux-Desktop über agy-cli (ACP) integriert.",
@@ -90,7 +87,6 @@
   "welcome.action_mic": "Spracheingabe",
   "welcome.action_dir": "Projekt öffnen",
   "welcome.drop_overlay": "Dateien ablegen, um sie an Gemini anzuhängen",
-
   "composer.placeholder": "Nachricht an Gemini… (Eingabe zum Senden, Umschalt+Eingabe für neue Zeile)",
   "composer.placeholder_busy": "Antwort läuft… Eingabe: Warteschlange · Strg+Eingabe: sofort senden",
   "composer.recording": "Sprachaufnahme… {duration}",
@@ -113,7 +109,6 @@
   "composer.mode_tooltip": "Berechtigungsmodus",
   "composer.folder_dialog": "Projektordner wählen",
   "composer.file_dialog": "Eine oder mehrere Dateien anhängen",
-
   "message.streaming": "● läuft…",
   "message.thinking_status": "Überlegt…",
   "message.reasoning": "Überlegung",
@@ -129,7 +124,6 @@
   "message.error_plural": " ({errs} Fehler)",
   "message.raw_tools_show": "{count} technische Aufrufe anzeigen ▸",
   "message.raw_tools_hide": "{count} technische Aufrufe ausblenden ▾",
-
   "question.sent": "Antworten gesendet",
   "question.title_single": "Frage",
   "question.title_multi": "Fragen ({count})",
@@ -139,9 +133,7 @@
   "question.other_label": "Sonstiges (eigene Antwort)",
   "question.other_placeholder": "Antwort eingeben…",
   "question.submit": "Antworten senden",
-
   "permission.title_fallback": "Berechtigung erforderlich",
-
   "hud.empty": "Neuer schwebender Chat — unten eingeben",
   "hud.placeholder": "Gemini fragen… (Eingabe zum Senden, Esc zum Ausblenden)",
   "hud.placeholder_expanded": "Unterhaltung fortsetzen… (Eingabe zum Senden)",
@@ -154,7 +146,6 @@
   "hud.hide_tooltip": "Ausblenden (Esc)",
   "hud.web_import_current": "Web-Zwischenablage → Entwurf",
   "hud.web_import_new": "Web-Zwischenablage → neue Aufgabe",
-
   "settings.title": "Goomini-Einstellungen",
   "settings.tab_general": "Allgemein",
   "settings.tab_appearance": "Darstellung",
@@ -197,7 +188,6 @@
   "settings.channel_stable": "Stabil",
   "settings.channel_unstable": "Unstable",
   "settings.auto_check_updates": "Automatisch nach Updates suchen",
-
   "install.dialog_title_kde": "KDE-Plasma-Integration installieren?",
   "install.dialog_title_gnome": "GNOME-Integration installieren?",
   "install.dialog_title_generic": "Desktop-Integration installieren?",
@@ -205,26 +195,23 @@
   "install.dialog_body_generic": "Goomini ist noch nicht vollständig in Ihren Desktop integriert. Benutzerlokale Komponenten jetzt installieren (ohne Systemänderungen)?",
   "install.missing": "Fehlend ({count}): {items}",
   "install.summary_kde": "Aktiviert: Meta+Shift+G (HUD) und Meta+Ctrl+G (Neuer Chat), KRunner-Plugin, Dolphin-Menüs und Plasmoid.",
+  "install.summary_gnome": "Aktiviert automatisch: Meta+Shift+G / Meta+Ctrl+G (gsettings), Nautilus-Skripte, Desktop-Einträge und systemd --user-Dienst.",
   "install.summary_generic": "Installiert: ~/.local/bin/goomini, Symbol, Desktop-Einträge (inkl. HUD) und systemd --user-Dienst.",
   "install.banner_kde": "KDE-Integration unvollständig ({count} fehlen: Tastenkürzel, KRunner, Dolphin, Plasmoid)",
   "install.banner_generic": "Desktop-Integration unvollständig ({count} fehlen: Starter, Desktop-Einträge, systemd)",
   "install.button_kde": "KDE-Integration installieren",
   "install.button_generic": "Integration installieren",
-
   "update.downloading": "Goomini {version} wird heruntergeladen… {pct}%",
   "update.available": "Neue Goomini-Version verfügbar: {version}",
   "update.button": "Aktualisieren",
   "update.view_release": "Release ansehen",
   "update.ready_banner": "Neue AppImage-Version erkannt — zum Anwenden neu starten.",
-
   "rename.title": "Unterhaltung umbenennen",
   "rename.label": "Neuer Titel:",
-
   "web.dialog_title": "An Gemini Web (Chat) übertragen",
   "web.dialog_hint": "Prüfen und bearbeiten Sie diese Zusammenfassung vor dem Kopieren: Werkzeugaufrufe, Rohprotokolle, Anhänge und offensichtliche Geheimnisse sind ausgeschlossen.",
   "web.copy_only": "Nur kopieren",
   "web.copy_and_open": "Kopieren & Gemini Web öffnen",
-
   "promote.title": "In Speicher übernehmen",
   "promote.label_title": "Titel (Notiz- oder Regelname):",
   "promote.placeholder_title": "z. B. SSH-Zugangsnotizen",
@@ -237,7 +224,6 @@
   "promote.trigger_model": "Kontextabhängig (model_decision)",
   "promote.trigger_always": "Immer aktiv (always_on)",
   "promote.trigger_manual": "Manuell (manual)",
-
   "memory.title": "agy-Speicher & Regeln",
   "memory.new": "+ Neu",
   "memory.search_placeholder": "Regeln / Notizen filtern…",
@@ -263,11 +249,9 @@
   "memory.type_rule": "Modulare Regel (rules/*.md)",
   "memory.type_file": "Eigenständige Datei (AGENTS.md / GEMINI.md)",
   "memory.type_knowledge": "Wissensnotiz (System)",
-
   "usage.title": "Kontingente & Nutzung",
   "usage.window_5h": "5h-Fenster",
   "usage.window_weekly": "Wöchentlich",
-
   "tray.open": "Goomini öffnen",
   "tray.hud": "Schnellleiste (HUD)",
   "tray.hud_new": "Neuer Schnell-Chat (HUD)",
@@ -286,7 +270,6 @@
   "tray.quota_label": "Gemini-Kontingent: {p5}% (5h) · {pw}% (Wo.)",
   "tray.quota_empty": "Kontingent: —",
   "tray.account_switching": "Konto: Wechsel läuft…",
-
   "notify.response_ready": "Goomini — Antwort bereit",
   "notify.task_done": "Die Aufgabe ist abgeschlossen.",
   "notify.permission_required": "Goomini — Berechtigung erforderlich",

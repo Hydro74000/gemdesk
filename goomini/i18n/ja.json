@@ -48,7 +48,6 @@
   "common.system": "システム",
   "common.project": "プロジェクト",
   "common.tool": "ツール",
-
   "header.fork_tooltip": "この会話をフォーク (/fork)",
   "header.web_tooltip": "Gemini Web (チャット) とコンテキスト転送",
   "header.web_open": "Gemini Web を開く (PWA ウィンドウ)",
@@ -64,7 +63,6 @@
   "header.theme_light": "ライト",
   "header.theme_dark": "ダーク",
   "header.float_tooltip": "フローティングウィンドウに切り替え",
-
   "sidebar.expand_tooltip": "サイドバーを展開 (Ctrl+B)",
   "sidebar.collapse_tooltip": "サイドバーを折りたたむ (Ctrl+B)",
   "sidebar.new_button": "+ 新しい会話",
@@ -80,7 +78,6 @@
   "sidebar.refresh_tooltip": "会話を更新",
   "sidebar.memory_tooltip": "agy メモリとルール (システム + プロジェクト)",
   "sidebar.settings_tooltip": "設定",
-
   "welcome.subtitle_kde": "agy-cli (ACP) 経由で KDE Plasma 6 にネイティブ統合された Gemini。",
   "welcome.subtitle_gnome": "agy-cli (ACP) 経由で GNOME に統合された Gemini。",
   "welcome.subtitle_linux": "agy-cli (ACP) 経由で Linux デスクトップに統合された Gemini。",
@@ -90,7 +87,6 @@
   "welcome.action_mic": "音声入力",
   "welcome.action_dir": "プロジェクトを開く",
   "welcome.drop_overlay": "ファイルをドロップして Gemini に添付",
-
   "composer.placeholder": "Gemini にメッセージを入力… (Enter で送信、Shift+Enter で改行)",
   "composer.placeholder_busy": "生成中… Enter: キューに追加 · Ctrl+Enter: 今すぐ送信",
   "composer.recording": "音声録音中… {duration}",
@@ -113,7 +109,6 @@
   "composer.mode_tooltip": "権限モード",
   "composer.folder_dialog": "プロジェクトフォルダを選択",
   "composer.file_dialog": "ファイルを添付",
-
   "message.streaming": "● 実行中…",
   "message.thinking_status": "思考中…",
   "message.reasoning": "思考プロセス",
@@ -129,7 +124,6 @@
   "message.error_plural": " ({errs} エラー)",
   "message.raw_tools_show": "{count} 件の技術呼び出しを表示 ▸",
   "message.raw_tools_hide": "{count} 件の技術呼び出しを非表示 ▾",
-
   "question.sent": "回答を送信しました",
   "question.title_single": "質問",
   "question.title_multi": "質問 ({count})",
@@ -139,9 +133,7 @@
   "question.other_label": "その他 (自由入力)",
   "question.other_placeholder": "回答を入力してください…",
   "question.submit": "回答を送信",
-
   "permission.title_fallback": "許可が必要です",
-
   "hud.empty": "新しいフローティングチャット — 下に入力してください",
   "hud.placeholder": "Gemini に質問… (Enter で送信、Esc で非表示)",
   "hud.placeholder_expanded": "会話を続ける… (Enter で送信)",
@@ -154,7 +146,6 @@
   "hud.hide_tooltip": "非表示 (Esc)",
   "hud.web_import_current": "Web クリップボード → 下書き",
   "hud.web_import_new": "Web クリップボード → 新規タスク",
-
   "settings.title": "Goomini 設定",
   "settings.tab_general": "一般",
   "settings.tab_appearance": "外観",
@@ -197,7 +188,6 @@
   "settings.channel_stable": "安定版",
   "settings.channel_unstable": "Unstable",
   "settings.auto_check_updates": "更新を自動確認",
-
   "install.dialog_title_kde": "KDE Plasma 統合をインストールしますか？",
   "install.dialog_title_gnome": "GNOME 統合をインストールしますか？",
   "install.dialog_title_generic": "デスクトップ統合をインストールしますか？",
@@ -205,26 +195,23 @@
   "install.dialog_body_generic": "Goomini はまだデスクトップに完全に統合されていません。システムを変更せずにユーザーコンポーネントをインストールしますか？",
   "install.missing": "不足 ({count}): {items}",
   "install.summary_kde": "有効化: Meta+Shift+G (HUD)、Meta+Ctrl+G (新規)、KRunner、Dolphin メニュー、Plasmoid。",
+  "install.summary_gnome": "自動有効化: Meta+Shift+G / Meta+Ctrl+G ショートカット (gsettings)、Nautilus 右クリックスクリプト、エントリ、systemd --user サービス。",
   "install.summary_generic": "導入: ~/.local/bin/goomini、アイコン、デスクトップエントリ (HUD 含む)、systemd --user サービス。",
   "install.banner_kde": "KDE 統合が不完全です ({count} 件不足: ショートカット、KRunner、Dolphin、Plasmoid)",
   "install.banner_generic": "デスクトップ統合が不完全です ({count} 件不足: ランチャー、エントリ、systemd)",
   "install.button_kde": "KDE 統合をインストール",
   "install.button_generic": "統合をインストール",
-
   "update.downloading": "Goomini {version} をダウンロード中… {pct}%",
   "update.available": "新しい Goomini バージョンがあります: {version}",
   "update.button": "更新",
   "update.view_release": "リリースを見る",
   "update.ready_banner": "新しい AppImage が検出されました — 再起動して適用してください。",
-
   "rename.title": "会話の名前を変更",
   "rename.label": "新しいタイトル:",
-
   "web.dialog_title": "Gemini Web (チャット) に転送",
   "web.dialog_hint": "コピー前に内容を確認・編集してください。ツール呼び出し、生ログ、添付ファイル、明らかな秘密情報は除外されています。",
   "web.copy_only": "コピーのみ",
   "web.copy_and_open": "コピーして Gemini Web を開く",
-
   "promote.title": "メモリに保存",
   "promote.label_title": "タイトル (ノート・ルール名):",
   "promote.placeholder_title": "例: SSH 接続メモ",
@@ -237,7 +224,6 @@
   "promote.trigger_model": "文脈に応じて自動 (model_decision)",
   "promote.trigger_always": "常に有効 (always_on)",
   "promote.trigger_manual": "手動 (manual)",
-
   "memory.title": "agy メモリとルール",
   "memory.new": "+ 新規",
   "memory.search_placeholder": "ルール・ノートを絞り込み…",
@@ -263,11 +249,9 @@
   "memory.type_rule": "モジュールルール (rules/*.md)",
   "memory.type_file": "スタンドアロンファイル (AGENTS.md / GEMINI.md)",
   "memory.type_knowledge": "ナレッジノート (システム)",
-
   "usage.title": "クォータと使用量",
   "usage.window_5h": "5時間枠",
   "usage.window_weekly": "週間",
-
   "tray.open": "Goomini を開く",
   "tray.hud": "クイックバー (HUD)",
   "tray.hud_new": "新規クイックチャット (HUD)",
@@ -286,7 +270,6 @@
   "tray.quota_label": "Gemini クォータ: {p5}% (5h) · {pw}% (週)",
   "tray.quota_empty": "クォータ: —",
   "tray.account_switching": "アカウント: 切り替え中…",
-
   "notify.response_ready": "Goomini — 回答の準備完了",
   "notify.task_done": "タスクが完了しました。",
   "notify.permission_required": "Goomini — 許可が必要です",

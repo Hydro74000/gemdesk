@@ -6,13 +6,20 @@ XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 BIN_DIR="$HOME/.local/bin"
 
-echo "==> Installation de goomini (utilisateur local, compatible Bazzite/Kinoite)…"
+DESKTOP_RAW="$(printf '%s %s' "${XDG_CURRENT_DESKTOP:-}" "${DESKTOP_SESSION:-}" | tr '[:upper:]' '[:lower:]')"
+IS_KDE=0
+IS_GNOME=0
+if [[ "$DESKTOP_RAW" == *kde* || "$DESKTOP_RAW" == *plasma* ]]; then
+  IS_KDE=1
+elif [[ "$DESKTOP_RAW" == *gnome* || "$DESKTOP_RAW" == *ubuntu* || "$DESKTOP_RAW" == *pop* ]]; then
+  IS_GNOME=1
+fi
+
+echo "==> Installation de goomini (utilisateur local, compatible Bazzite/Kinoite/Silverblue)…"
 mkdir -p \
   "$BIN_DIR" \
   "$XDG_DATA_HOME/applications" \
   "$XDG_DATA_HOME/icons/hicolor/scalable/apps" \
-  "$XDG_DATA_HOME/krunner/dbusplugins" \
-  "$XDG_DATA_HOME/kio/servicemenus" \
   "$XDG_CONFIG_HOME/systemd/user"
 
 # 1. Launcher binary symlink
@@ -27,15 +34,7 @@ cp "$ROOT_DIR/integrations/desktop/org.goomini.desktop" "$XDG_DATA_HOME/applicat
 cp "$ROOT_DIR/integrations/desktop/org.goomini.hud.desktop" "$XDG_DATA_HOME/applications/org.goomini.hud.desktop"
 cp "$ROOT_DIR/integrations/desktop/org.goomini.hud-new.desktop" "$XDG_DATA_HOME/applications/org.goomini.hud-new.desktop"
 
-# 4. KRunner DBus plugin
-cp "$ROOT_DIR/integrations/krunner/plasma-runner-goomini.desktop" "$XDG_DATA_HOME/krunner/dbusplugins/plasma-runner-goomini.desktop"
-
-# 5. Dolphin context menus
-cp "$ROOT_DIR/integrations/dolphin/goomini-servicemenu.desktop" "$XDG_DATA_HOME/kio/servicemenus/goomini-servicemenu.desktop"
-cp "$ROOT_DIR/integrations/dolphin/goomini-project-servicemenu.desktop" "$XDG_DATA_HOME/kio/servicemenus/goomini-project-servicemenu.desktop"
-chmod +x "$XDG_DATA_HOME/kio/servicemenus/goomini-servicemenu.desktop" "$XDG_DATA_HOME/kio/servicemenus/goomini-project-servicemenu.desktop"
-
-# 6. systemd --user background service
+# 4. systemd --user background service
 cp "$ROOT_DIR/integrations/systemd/goomini.service" "$XDG_CONFIG_HOME/systemd/user/goomini.service"
 if command -v systemctl >/dev/null 2>&1; then
   systemctl --user daemon-reload || true
@@ -44,37 +43,67 @@ if command -v systemctl >/dev/null 2>&1; then
   fi
 fi
 
-# 7. Plasma 6 Plasmoid (panel widget)
-if command -v kpackagetool6 >/dev/null 2>&1; then
-  PLASMOID_DIR="$ROOT_DIR/integrations/plasmoid/org.goomini.quota"
-  if kpackagetool6 -t Plasma/Applet --show org.goomini.quota >/dev/null 2>&1; then
-    kpackagetool6 -t Plasma/Applet -u "$PLASMOID_DIR" || true
-  else
-    kpackagetool6 -t Plasma/Applet -i "$PLASMOID_DIR" || true
+# 5. Desktop-specific integrations
+if [ "$IS_KDE" = "1" ]; then
+  mkdir -p "$XDG_DATA_HOME/krunner/dbusplugins" "$XDG_DATA_HOME/kio/servicemenus"
+  cp "$ROOT_DIR/integrations/krunner/plasma-runner-goomini.desktop" "$XDG_DATA_HOME/krunner/dbusplugins/plasma-runner-goomini.desktop"
+  cp "$ROOT_DIR/integrations/dolphin/goomini-servicemenu.desktop" "$XDG_DATA_HOME/kio/servicemenus/goomini-servicemenu.desktop"
+  cp "$ROOT_DIR/integrations/dolphin/goomini-project-servicemenu.desktop" "$XDG_DATA_HOME/kio/servicemenus/goomini-project-servicemenu.desktop"
+  chmod +x "$XDG_DATA_HOME/kio/servicemenus/goomini-servicemenu.desktop" "$XDG_DATA_HOME/kio/servicemenus/goomini-project-servicemenu.desktop"
+
+  if command -v kpackagetool6 >/dev/null 2>&1; then
+    PLASMOID_DIR="$ROOT_DIR/integrations/plasmoid/org.goomini.quota"
+    if kpackagetool6 -t Plasma/Applet --show org.goomini.quota >/dev/null 2>&1; then
+      kpackagetool6 -t Plasma/Applet -u "$PLASMOID_DIR" || true
+    else
+      kpackagetool6 -t Plasma/Applet -i "$PLASMOID_DIR" || true
+    fi
+  fi
+elif [ "$IS_GNOME" = "1" ]; then
+  NAUTILUS_DST="$XDG_DATA_HOME/nautilus/scripts/Goomini"
+  mkdir -p "$NAUTILUS_DST"
+  for script in "Envoyer vers Goomini" "Analyser avec Goomini" "Ouvrir comme projet Goomini"; do
+    cp "$ROOT_DIR/integrations/nautilus/$script" "$NAUTILUS_DST/$script"
+    chmod +x "$NAUTILUS_DST/$script"
+  done
+
+  if command -v gsettings >/dev/null 2>&1; then
+    python3 - "$BIN_DIR/goomini" <<'PY' || true
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(".").resolve()))
+from goomini.installer import register_gnome_keybindings
+ok, msg = register_gnome_keybindings(Path(sys.argv[1]))
+print("    • GNOME keybindings:", msg)
+PY
   fi
 fi
 
-# 8. Refresh KDE caches
+# 6. Refresh desktop caches
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$XDG_DATA_HOME/applications" || true
 fi
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -f -t "$XDG_DATA_HOME/icons/hicolor" 2>/dev/null || true
 fi
-if command -v kbuildsycoca6 >/dev/null 2>&1; then
-  kbuildsycoca6 --noincremental || true
-fi
-
-# Ask KRunner to reload its plugins if running
-if command -v qdbus-qt6 >/dev/null 2>&1; then
-  qdbus-qt6 org.kde.KRunner /App org.kde.krunner.App.reloadConfiguration 2>/dev/null || true
+if [ "$IS_KDE" = "1" ]; then
+  if command -v kbuildsycoca6 >/dev/null 2>&1; then
+    kbuildsycoca6 --noincremental || true
+  fi
+  if command -v qdbus-qt6 >/dev/null 2>&1; then
+    qdbus-qt6 org.kde.KRunner /App org.kde.krunner.App.reloadConfiguration 2>/dev/null || true
+  fi
 fi
 
 echo "==> Installation terminée !"
 echo "    • Lanceur       : $BIN_DIR/goomini"
-echo "    • Application   : Menu KDE → Goomini"
+echo "    • Application   : Menu d'applications → Goomini"
 echo "    • Raccourci HUD : Goomini HUD (Meta+Shift+G) · Nouvelle conv. : Goomini HUD (Nouvelle) (Meta+Ctrl+G)"
-echo "    • KRunner       : tapez 'gem <question>' ou 'ai <question>'"
-echo "    • Dolphin       : clic droit → Goomini (Gemini)"
-echo "    • Plasmoid      : clic droit sur le panneau → Ajouter des composants → Goomini Quota"
+if [ "$IS_KDE" = "1" ]; then
+  echo "    • KRunner       : tapez 'gem <question>' ou 'ai <question>'"
+  echo "    • Dolphin       : clic droit → Goomini (Gemini)"
+  echo "    • Plasmoid      : clic droit sur le panneau → Ajouter des composants → Goomini Quota"
+elif [ "$IS_GNOME" = "1" ]; then
+  echo "    • Nautilus      : clic droit → Scripts → Goomini"
+fi
 echo "    • Service auto  : systemctl --user enable --now goomini.service"

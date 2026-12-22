@@ -533,7 +533,9 @@ ApplicationWindow {
                 wrapMode: Text.Wrap
                 text: backend.isKdeDesktop
                     ? backend.i18n["install.summary_kde"]
-                    : backend.i18n["install.summary_generic"]
+                    : (backend.desktopEnvironment === "gnome"
+                        ? backend.i18n["install.summary_gnome"]
+                        : backend.i18n["install.summary_generic"])
             }
             RowLayout {
                 Layout.fillWidth: true

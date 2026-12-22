@@ -100,8 +100,10 @@ class TestInstaller(unittest.TestCase):
             )
             self.assertFalse(st["installed"])
             self.assertEqual(st["desktop"], "gnome")
-            self.assertEqual(len(st["missing"]), 6)
+            # 6 cross-desktop artifacts + 3 Nautilus scripts
+            self.assertEqual(len(st["missing"]), 9)
             self.assertFalse(any("KRunner" in m or "Dolphin" in m or "Plasmoid" in m for m in st["missing"]))
+            self.assertTrue(any("Nautilus" in m for m in st["missing"]))
 
             ok, msg = install_integrations(
                 source_root=project_root(),
@@ -123,6 +125,53 @@ class TestInstaller(unittest.TestCase):
             self.assertFalse((root / "share" / "krunner").exists())
             self.assertFalse((root / "share" / "kio").exists())
             self.assertFalse((root / "share" / "plasma").exists())
+            # Nautilus scripts installed & executable
+            nautilus_dir = root / "share" / "nautilus" / "scripts" / "Goomini"
+            self.assertTrue((nautilus_dir / "Envoyer vers Goomini").exists())
+            self.assertTrue(os.access(nautilus_dir / "Envoyer vers Goomini", os.X_OK))
+            self.assertTrue((nautilus_dir / "Analyser avec Goomini").exists())
+            self.assertTrue((nautilus_dir / "Ouvrir comme projet Goomini").exists())
+
+    def test_gnome_custom_keybindings_merge_and_register(self) -> None:
+        from goomini.installer import (
+            GNOME_KB_HUD_NEW_PATH,
+            GNOME_KB_HUD_PATH,
+            format_gsettings_str_list,
+            merge_custom_keybindings,
+            parse_gsettings_str_list,
+            register_gnome_keybindings,
+            remove_custom_keybindings,
+        )
+
+        self.assertEqual(parse_gsettings_str_list("@as []"), [])
+        self.assertEqual(parse_gsettings_str_list("['/a/custom0/']"), ["/a/custom0/"])
+        merged = merge_custom_keybindings("['/a/custom0/']", [GNOME_KB_HUD_PATH, GNOME_KB_HUD_NEW_PATH, GNOME_KB_HUD_PATH])
+        self.assertEqual(merged, ["/a/custom0/", GNOME_KB_HUD_PATH, GNOME_KB_HUD_NEW_PATH])
+        self.assertEqual(remove_custom_keybindings(format_gsettings_str_list(merged), [GNOME_KB_HUD_PATH, GNOME_KB_HUD_NEW_PATH]), ["/a/custom0/"])
+
+        fake_calls: list[list[str]] = []
+
+        def fake_run(cmd, **kwargs):
+            fake_calls.append(cmd)
+            res = mock.MagicMock()
+            res.returncode = 0
+            res.stdout = "['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/']\n"
+            res.stderr = ""
+            return res
+
+        with (
+            mock.patch("goomini.installer.shutil.which", return_value="/usr/bin/gsettings"),
+            mock.patch("goomini.installer.subprocess.run", side_effect=fake_run),
+        ):
+            ok, _msg = register_gnome_keybindings(Path("/home/user/.local/bin/goomini"))
+            self.assertTrue(ok)
+            self.assertTrue(any("<Super><Shift>g" in c for c in fake_calls))
+            self.assertTrue(any("<Super><Control>g" in c for c in fake_calls))
+            final_cmd = fake_calls[-1]
+            self.assertEqual(final_cmd[2], "org.gnome.settings-daemon.plugins.media-keys")
+            self.assertIn("custom0", final_cmd[4])
+            self.assertIn("goomini-hud", final_cmd[4])
+            self.assertIn("goomini-hud-new", final_cmd[4])
 
 
 if __name__ == "__main__":

@@ -48,7 +48,6 @@
   "common.system": "System",
   "common.project": "Project",
   "common.tool": "Tool",
-
   "header.fork_tooltip": "Fork this conversation (/fork)",
   "header.web_tooltip": "Gemini Web (Chat) & context transfer",
   "header.web_open": "Open Gemini Web (PWA window)",
@@ -64,7 +63,6 @@
   "header.theme_light": "Light",
   "header.theme_dark": "Dark",
   "header.float_tooltip": "Switch to floating window",
-
   "sidebar.expand_tooltip": "Expand sidebar (Ctrl+B)",
   "sidebar.collapse_tooltip": "Collapse sidebar (Ctrl+B)",
   "sidebar.new_button": "+ New conversation",
@@ -80,7 +78,6 @@
   "sidebar.refresh_tooltip": "Refresh conversations",
   "sidebar.memory_tooltip": "agy Memory & Rules (System + Project)",
   "sidebar.settings_tooltip": "Settings",
-
   "welcome.subtitle_kde": "Gemini natively integrated into KDE Plasma 6 via agy-cli (ACP).",
   "welcome.subtitle_gnome": "Gemini integrated into GNOME via agy-cli (ACP).",
   "welcome.subtitle_linux": "Gemini integrated into your Linux desktop via agy-cli (ACP).",
@@ -90,7 +87,6 @@
   "welcome.action_mic": "Voice dictation",
   "welcome.action_dir": "Open a project",
   "welcome.drop_overlay": "Drop your files to attach them to Gemini",
-
   "composer.placeholder": "Message Gemini… (Enter to send, Shift+Enter for newline)",
   "composer.placeholder_busy": "Generating… Enter: queue · Ctrl+Enter: push immediately",
   "composer.recording": "Recording voice… {duration}",
@@ -113,7 +109,6 @@
   "composer.mode_tooltip": "Permission mode",
   "composer.folder_dialog": "Choose a project folder",
   "composer.file_dialog": "Attach one or more files",
-
   "message.streaming": "● running…",
   "message.thinking_status": "Thinking…",
   "message.reasoning": "Reasoning",
@@ -129,7 +124,6 @@
   "message.error_plural": " ({errs} errors)",
   "message.raw_tools_show": "Show {count} technical calls ▸",
   "message.raw_tools_hide": "Hide {count} technical calls ▾",
-
   "question.sent": "Answers sent",
   "question.title_single": "Question",
   "question.title_multi": "Questions ({count})",
@@ -139,9 +133,7 @@
   "question.other_label": "Other (custom answer)",
   "question.other_placeholder": "Type your answer…",
   "question.submit": "Submit answers",
-
   "permission.title_fallback": "Permission required",
-
   "hud.empty": "New floating chat — type below",
   "hud.placeholder": "Ask Gemini… (Enter to send, Esc to hide)",
   "hud.placeholder_expanded": "Continue the conversation… (Enter to send)",
@@ -154,7 +146,6 @@
   "hud.hide_tooltip": "Hide (Esc)",
   "hud.web_import_current": "Import Web clipboard → draft",
   "hud.web_import_new": "Import Web clipboard → new Task",
-
   "settings.title": "Goomini Settings",
   "settings.tab_general": "General",
   "settings.tab_appearance": "Appearance",
@@ -197,7 +188,6 @@
   "settings.channel_stable": "Stable",
   "settings.channel_unstable": "Unstable",
   "settings.auto_check_updates": "Check for updates automatically",
-
   "install.dialog_title_kde": "Install KDE Plasma integration?",
   "install.dialog_title_gnome": "Install GNOME integration?",
   "install.dialog_title_generic": "Install desktop integration?",
@@ -205,26 +195,23 @@
   "install.dialog_body_generic": "Goomini is not fully integrated into your desktop yet. Install user-local components now (without modifying the system)?",
   "install.missing": "Missing ({count}): {items}",
   "install.summary_kde": "Enables: Meta+Shift+G (HUD) and Meta+Ctrl+G (New chat), KRunner plugin, Dolphin menus, and Plasmoid.",
+  "install.summary_gnome": "Enables automatically: Meta+Shift+G / Meta+Ctrl+G shortcuts (gsettings), Nautilus right-click scripts, desktop entries, and systemd --user service.",
   "install.summary_generic": "Installs: ~/.local/bin/goomini launcher, icon, desktop entries (incl. HUD), and systemd --user service.",
   "install.banner_kde": "KDE integration incomplete ({count} missing: shortcuts, KRunner, Dolphin, Plasmoid)",
   "install.banner_generic": "Desktop integration incomplete ({count} missing: launcher, desktop entries, systemd)",
   "install.button_kde": "Install KDE integration",
   "install.button_generic": "Install integration",
-
   "update.downloading": "Downloading Goomini {version}… {pct}%",
   "update.available": "New Goomini version available: {version}",
   "update.button": "Update",
   "update.view_release": "View release",
   "update.ready_banner": "New AppImage version detected — restart to apply.",
-
   "rename.title": "Rename conversation",
   "rename.label": "New title:",
-
   "web.dialog_title": "Transfer to Gemini Web (Chat)",
   "web.dialog_hint": "Review and edit this brief before copying: tool calls, raw logs, attachments, and obvious secrets are excluded. (Note that Klipper keeps clipboard history.)",
   "web.copy_only": "Copy only",
   "web.copy_and_open": "Copy & open Gemini Web",
-
   "promote.title": "Promote to memory",
   "promote.label_title": "Title (note or rule name):",
   "promote.placeholder_title": "e.g. SSH Access Notes",
@@ -237,7 +224,6 @@
   "promote.trigger_model": "Context-based (model_decision)",
   "promote.trigger_always": "Always active (always_on)",
   "promote.trigger_manual": "Manual (manual)",
-
   "memory.title": "agy Memory & Rules",
   "memory.new": "+ New",
   "memory.search_placeholder": "Filter rules / notes…",
@@ -263,11 +249,9 @@
   "memory.type_rule": "Modular rule (rules/*.md)",
   "memory.type_file": "Standalone file (AGENTS.md / GEMINI.md)",
   "memory.type_knowledge": "Knowledge note (system)",
-
   "usage.title": "Quotas & Usage",
   "usage.window_5h": "5h window",
   "usage.window_weekly": "Weekly",
-
   "tray.open": "Open Goomini",
   "tray.hud": "Quick bar (HUD)",
   "tray.hud_new": "New quick chat (HUD)",
@@ -286,7 +270,6 @@
   "tray.quota_label": "Gemini Quota: {p5}% (5h) · {pw}% (wk.)",
   "tray.quota_empty": "Quota: —",
   "tray.account_switching": "Account: switching…",
-
   "notify.response_ready": "Goomini — Response ready",
   "notify.task_done": "The task is finished.",
   "notify.permission_required": "Goomini — Permission required",

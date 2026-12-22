@@ -48,7 +48,6 @@
   "common.system": "Systeem",
   "common.project": "Project",
   "common.tool": "Hulpmiddel",
-
   "header.fork_tooltip": "Dit gesprek forken (/fork)",
   "header.web_tooltip": "Gemini Web (Chat) & contextoverdracht",
   "header.web_open": "Gemini Web openen (PWA-venster)",
@@ -64,7 +63,6 @@
   "header.theme_light": "Licht",
   "header.theme_dark": "Donker",
   "header.float_tooltip": "Overschakelen naar zwevend venster",
-
   "sidebar.expand_tooltip": "Zijbalk uitklappen (Ctrl+B)",
   "sidebar.collapse_tooltip": "Zijbalk inklappen (Ctrl+B)",
   "sidebar.new_button": "+ Nieuw gesprek",
@@ -80,7 +78,6 @@
   "sidebar.refresh_tooltip": "Gesprekken vernieuwen",
   "sidebar.memory_tooltip": "agy-geheugen & regels (Systeem + Project)",
   "sidebar.settings_tooltip": "Instellingen",
-
   "welcome.subtitle_kde": "Gemini native geïntegreerd in KDE Plasma 6 via agy-cli (ACP).",
   "welcome.subtitle_gnome": "Gemini geïntegreerd in GNOME via agy-cli (ACP).",
   "welcome.subtitle_linux": "Gemini geïntegreerd in je Linux-bureaublad via agy-cli (ACP).",
@@ -90,7 +87,6 @@
   "welcome.action_mic": "Spraakdictatie",
   "welcome.action_dir": "Project openen",
   "welcome.drop_overlay": "Zet je bestanden neer om ze aan Gemini toe te voegen",
-
   "composer.placeholder": "Bericht aan Gemini… (Enter om te verzenden, Shift+Enter voor nieuwe regel)",
   "composer.placeholder_busy": "Bezig… Enter: in wachtrij · Ctrl+Enter: direct verzenden",
   "composer.recording": "Spraak opnemen… {duration}",
@@ -113,7 +109,6 @@
   "composer.mode_tooltip": "Machtigingsmodus",
   "composer.folder_dialog": "Kies een projectmap",
   "composer.file_dialog": "Een of meer bestanden bijvoegen",
-
   "message.streaming": "● bezig…",
   "message.thinking_status": "Aan het denken…",
   "message.reasoning": "Redenering",
@@ -129,7 +124,6 @@
   "message.error_plural": " ({errs} fouten)",
   "message.raw_tools_show": "{count} technische aanroepen tonen ▸",
   "message.raw_tools_hide": "{count} technische aanroepen verbergen ▾",
-
   "question.sent": "Antwoorden verzonden",
   "question.title_single": "Vraag",
   "question.title_multi": "Vragen ({count})",
@@ -139,9 +133,7 @@
   "question.other_label": "Anders (vrij antwoord)",
   "question.other_placeholder": "Typ je antwoord…",
   "question.submit": "Antwoorden verzenden",
-
   "permission.title_fallback": "Machtiging vereist",
-
   "hud.empty": "Nieuwe zwevende chat — typ hieronder",
   "hud.placeholder": "Vraag Gemini… (Enter om te verzenden, Esc om te verbergen)",
   "hud.placeholder_expanded": "Gesprek voortzetten… (Enter om te verzenden)",
@@ -154,7 +146,6 @@
   "hud.hide_tooltip": "Verbergen (Esc)",
   "hud.web_import_current": "Web-klembord → concept",
   "hud.web_import_new": "Web-klembord → nieuwe taak",
-
   "settings.title": "Goomini-instellingen",
   "settings.tab_general": "Algemeen",
   "settings.tab_appearance": "Weergave",
@@ -197,7 +188,6 @@
   "settings.channel_stable": "Stabiel",
   "settings.channel_unstable": "Unstable",
   "settings.auto_check_updates": "Automatisch controleren op updates",
-
   "install.dialog_title_kde": "KDE Plasma-integratie installeren?",
   "install.dialog_title_gnome": "GNOME-integratie installeren?",
   "install.dialog_title_generic": "Bureaubladintegratie installeren?",
@@ -205,26 +195,23 @@
   "install.dialog_body_generic": "Goomini is nog niet volledig geïntegreerd in je bureaublad. Nu gebruikerslokale onderdelen installeren (zonder systeemwijzigingen)?",
   "install.missing": "Ontbrekend ({count}): {items}",
   "install.summary_kde": "Activeert: Meta+Shift+G (HUD) en Meta+Ctrl+G (Nieuwe chat), KRunner-plug-in, Dolphin-menu's en Plasmoid.",
+  "install.summary_gnome": "Activeert automatisch: sneltoetsen Meta+Shift+G / Meta+Ctrl+G (gsettings), Nautilus-scripts, bureaubladitems en systemd --user-service.",
   "install.summary_generic": "Installeert: ~/.local/bin/goomini, pictogram, desktopbestanden (incl. HUD) en systemd --user-service.",
   "install.banner_kde": "KDE-integratie onvolledig ({count} ontbreekt: sneltoetsen, KRunner, Dolphin, Plasmoid)",
   "install.banner_generic": "Bureaubladintegratie onvolledig ({count} ontbreekt: starter, desktopbestanden, systemd)",
   "install.button_kde": "KDE-integratie installeren",
   "install.button_generic": "Integratie installeren",
-
   "update.downloading": "Goomini {version} downloaden… {pct}%",
   "update.available": "Nieuwe Goomini-versie beschikbaar: {version}",
   "update.button": "Bijwerken",
   "update.view_release": "Release bekijken",
   "update.ready_banner": "Nieuwe AppImage-versie gedetecteerd — herstart om toe te passen.",
-
   "rename.title": "Gesprek hernoemen",
   "rename.label": "Nieuwe titel:",
-
   "web.dialog_title": "Overdragen naar Gemini Web (Chat)",
   "web.dialog_hint": "Controleer en bewerk deze samenvatting vóór het kopiëren: hulpmiddel-aanroepen, ruwe logs, bijlagen en duidelijke geheimen worden uitgesloten.",
   "web.copy_only": "Alleen kopiëren",
   "web.copy_and_open": "Kopiëren & Gemini Web openen",
-
   "promote.title": "Promoveren naar geheugen",
   "promote.label_title": "Titel (notitie- of regelnaam):",
   "promote.placeholder_title": "bijv. SSH-toegangsnotities",
@@ -237,7 +224,6 @@
   "promote.trigger_model": "Contextgebaseerd (model_decision)",
   "promote.trigger_always": "Altijd actief (always_on)",
   "promote.trigger_manual": "Handmatig (manual)",
-
   "memory.title": "agy-geheugen & regels",
   "memory.new": "+ Nieuw",
   "memory.search_placeholder": "Regels / notities filteren…",
@@ -263,11 +249,9 @@
   "memory.type_rule": "Modulaire regel (rules/*.md)",
   "memory.type_file": "Zelfstandig bestand (AGENTS.md / GEMINI.md)",
   "memory.type_knowledge": "Kennisnotitie (systeem)",
-
   "usage.title": "Quota & gebruik",
   "usage.window_5h": "5u-venster",
   "usage.window_weekly": "Wekelijks",
-
   "tray.open": "Goomini openen",
   "tray.hud": "Snelle balk (HUD)",
   "tray.hud_new": "Nieuwe snelle chat (HUD)",
@@ -286,7 +270,6 @@
   "tray.quota_label": "Gemini-quotum: {p5}% (5u) · {pw}% (wk.)",
   "tray.quota_empty": "Quotum: —",
   "tray.account_switching": "Account: wisselen…",
-
   "notify.response_ready": "Goomini — Antwoord gereed",
   "notify.task_done": "De taak is voltooid.",
   "notify.permission_required": "Goomini — Machtiging vereist",

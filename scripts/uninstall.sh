@@ -22,6 +22,33 @@ rm -f \
   "$XDG_DATA_HOME/kio/servicemenus/goomini-project-servicemenu.desktop" \
   "$XDG_CONFIG_HOME/systemd/user/goomini.service"
 
+rm -rf "$XDG_DATA_HOME/nautilus/scripts/Goomini"
+
+# Clean GNOME custom keybindings registered by Goomini (preserve all user shortcuts)
+if command -v gsettings >/dev/null 2>&1; then
+  CUR="$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings 2>/dev/null || true)"
+  if [ -n "$CUR" ] && [[ "$CUR" == *goomini-hud* ]]; then
+    UPDATED="$(python3 - "$CUR" <<'PY'
+import ast, sys
+raw = sys.argv[1].strip()
+if raw.startswith("@as "):
+    raw = raw[4:].strip()
+try:
+    items = [str(x) for x in ast.literal_eval(raw)]
+except Exception:
+    items = []
+drop = {
+    "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/goomini-hud/",
+    "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/goomini-hud-new/",
+}
+kept = [x for x in items if x not in drop]
+print("@as []" if not kept else "[" + ", ".join(repr(x) for x in kept) + "]")
+PY
+)"
+    gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "$UPDATED" 2>/dev/null || true
+  fi
+fi
+
 if command -v systemctl >/dev/null 2>&1; then
   systemctl --user daemon-reload || true
 fi
