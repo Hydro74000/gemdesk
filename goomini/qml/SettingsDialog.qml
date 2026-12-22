@@ -4,12 +4,11 @@ import QtQuick.Layouts
 
 Dialog {
     id: root
-    title: "Paramètres Goomini"
+    title: backend.i18n["settings.title"]
     width: 540
-    height: Math.min(500, Math.max(400, (parent ? parent.height - 48 : 480)))
+    height: Math.min(540, Math.max(420, (parent ? parent.height - 48 : 500)))
     modal: true
     anchors.centerIn: Overlay.overlay
-    standardButtons: Dialog.Cancel | Dialog.Save
 
     property bool _sandbox: false
     property bool _notifications: true
@@ -20,6 +19,7 @@ Dialog {
     property bool _showThinking: false
     property bool _compactSteps: true
     property string _krunnerPrefix: "gem"
+    property string _language: "auto"
     property string _themeMode: "auto"
     property int _uiZoom: 100
     property int _fontSize: 13
@@ -38,6 +38,7 @@ Dialog {
         _showThinking = Boolean(s.show_thinking_expanded)
         _compactSteps = s.compact_tool_steps !== false
         _krunnerPrefix = s.krunner_prefix || "gem"
+        _language = s.language || "auto"
         _themeMode = s.theme_mode || "auto"
         _uiZoom = s.ui_zoom || 100
         _fontSize = s.font_size || 13
@@ -53,6 +54,16 @@ Dialog {
         var ti = tmList.indexOf(_themeMode)
         themeModeBox.currentIndex = ti >= 0 ? ti : 0
 
+        var lOpts = backend.languageOptions || []
+        var li = 0
+        for (var i = 0; i < lOpts.length; i++) {
+            if (lOpts[i].code === _language) {
+                li = i
+                break
+            }
+        }
+        languageBox.currentIndex = li
+
         zoomSlider.value = _uiZoom
         zoomSpin.value = _uiZoom
         fontSpin.value = _fontSize
@@ -62,6 +73,8 @@ Dialog {
     onAccepted: {
         var chList = ["auto", "stable", "unstable"]
         var tmList = ["auto", "light", "dark"]
+        var lOpts = backend.languageOptions || []
+        var selLang = (lOpts[languageBox.currentIndex] && lOpts[languageBox.currentIndex].code) || "auto"
         backend.updateSettings({
             sandbox: sandboxSwitch.checked,
             notifications: notifSwitch.checked,
@@ -72,6 +85,7 @@ Dialog {
             show_thinking_expanded: thinkSwitch.checked,
             compact_tool_steps: compactStepsSwitch.checked,
             krunner_prefix: prefixField.text.trim() || "gem",
+            language: selLang,
             theme_mode: tmList[themeModeBox.currentIndex] || "auto",
             ui_zoom: zoomSpin.value,
             font_size: fontSpin.value,
@@ -79,6 +93,45 @@ Dialog {
             check_updates_enabled: autoCheckUpdSwitch.checked,
             update_channel: chList[updateChannelBox.currentIndex] || "auto"
         })
+    }
+
+    footer: Rectangle {
+        implicitHeight: 50
+        color: "transparent"
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: 1
+            color: backend.theme.border
+        }
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 16
+            anchors.rightMargin: 16
+            spacing: 8
+            Item { Layout.fillWidth: true }
+            Button {
+                text: backend.i18n["common.cancel"]
+                onClicked: root.reject()
+            }
+            Button {
+                text: backend.i18n["common.save"]
+                onClicked: root.accept()
+                background: Rectangle {
+                    radius: 6
+                    color: parent.hovered ? backend.theme.accentHover : backend.theme.accent
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: "#ffffff"
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+        }
     }
 
     background: Rectangle {
@@ -100,7 +153,7 @@ Dialog {
 
             Text {
                 Layout.fillWidth: true
-                text: "Paramètres Goomini"
+                text: backend.i18n["settings.title"]
                 color: backend.theme.text
                 font.pixelSize: 15
                 font.weight: Font.Bold
@@ -120,7 +173,12 @@ Dialog {
             background: Rectangle { color: "transparent" }
 
             Repeater {
-                model: ["Général", "Apparence", "Bureau", "Compte & MAJ"]
+                model: [
+                    backend.i18n["settings.tab_general"],
+                    backend.i18n["settings.tab_appearance"],
+                    backend.i18n["settings.tab_desktop"],
+                    backend.i18n["settings.tab_account"]
+                ]
                 TabButton {
                     required property int index
                     required property string modelData
@@ -177,31 +235,31 @@ Dialog {
                     id: sandboxSwitch
                     Layout.fillWidth: true
                     checked: root._sandbox
-                    text: "Mode sandbox terminal (agy acp --sandbox)"
+                    text: backend.i18n["settings.sandbox"]
                 }
                 Switch {
                     id: closeTraySwitch
                     Layout.fillWidth: true
                     checked: root._closeTray
-                    text: "Réduire dans la barre système à la fermeture"
+                    text: backend.i18n["settings.close_to_tray"]
                 }
                 Switch {
                     id: startMinSwitch
                     Layout.fillWidth: true
                     checked: root._startMin
-                    text: "Démarrer réduit dans la barre système"
+                    text: backend.i18n["settings.start_minimized"]
                 }
                 Switch {
                     id: thinkSwitch
                     Layout.fillWidth: true
                     checked: root._showThinking
-                    text: "Déplier le bloc de raisonnement par défaut"
+                    text: backend.i18n["settings.expand_thinking"]
                 }
                 Switch {
                     id: compactStepsSwitch
                     Layout.fillWidth: true
                     checked: root._compactSteps
-                    text: "Mode compact pour les étapes (progression + légende)"
+                    text: backend.i18n["settings.compact_steps"]
                 }
 
                 Rectangle {
@@ -219,7 +277,7 @@ Dialog {
                         color: backend.theme.textMuted
                         font.pixelSize: 11
                         wrapMode: Text.Wrap
-                        text: "Les paramètres et l'état de la fenêtre (taille, position, panneau latéral replié, thème, zoom) sont sauvegardés automatiquement dans ~/.config/goomini/settings.json."
+                        text: backend.i18n["settings.persistence_note"]
                     }
                 }
             }
@@ -239,13 +297,43 @@ Dialog {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 1
-                        Text { text: "Thème de l'interface"; color: backend.theme.text; font.pixelSize: 12; font.weight: Font.Medium }
-                        Text { text: "Auto suit votre thème KDE / GNOME"; color: backend.theme.textMuted; font.pixelSize: 10 }
+                        Text { text: backend.i18n["settings.language_label"]; color: backend.theme.text; font.pixelSize: 12; font.weight: Font.Medium }
+                        Text { text: backend.i18n["settings.language_desc"]; color: backend.theme.textMuted; font.pixelSize: 10 }
+                    }
+                    ComboBox {
+                        id: languageBox
+                        Layout.preferredWidth: 168
+                        model: backend.languageOptions
+                        textRole: "label"
+                        valueRole: "code"
+                        onActivated: {
+                            var opts = backend.languageOptions || []
+                            if (opts[currentIndex]) {
+                                backend.setLanguage(opts[currentIndex].code)
+                            }
+                        }
+                    }
+                }
+
+                Rectangle { Layout.fillWidth: true; height: 1; color: backend.theme.border; opacity: 0.6 }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Text { text: backend.i18n["settings.theme_label"]; color: backend.theme.text; font.pixelSize: 12; font.weight: Font.Medium }
+                        Text { text: backend.i18n["settings.theme_desc"]; color: backend.theme.textMuted; font.pixelSize: 10 }
                     }
                     ComboBox {
                         id: themeModeBox
-                        Layout.preferredWidth: 160
-                        model: ["Auto (système)", "Clair", "Sombre"]
+                        Layout.preferredWidth: 168
+                        model: [
+                            backend.i18n["header.theme_auto"],
+                            backend.i18n["header.theme_light"],
+                            backend.i18n["header.theme_dark"]
+                        ]
                         onActivated: {
                             var tmList = ["auto", "light", "dark"]
                             backend.setThemeMode(tmList[currentIndex] || "auto")
@@ -265,8 +353,8 @@ Dialog {
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 1
-                            Text { text: "Zoom d'interface"; color: backend.theme.text; font.pixelSize: 12; font.weight: Font.Medium }
-                            Text { text: "Raccourcis : Ctrl++ / Ctrl+- / Ctrl+0"; color: backend.theme.textMuted; font.pixelSize: 10 }
+                            Text { text: backend.i18n["settings.zoom_label"]; color: backend.theme.text; font.pixelSize: 12; font.weight: Font.Medium }
+                            Text { text: backend.i18n["settings.zoom_desc"]; color: backend.theme.textMuted; font.pixelSize: 10 }
                         }
                         SpinBox {
                             id: zoomSpin
@@ -319,8 +407,8 @@ Dialog {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 1
-                        Text { text: "Taille du texte des messages"; color: backend.theme.text; font.pixelSize: 12; font.weight: Font.Medium }
-                        Text { text: "Indépendant du zoom global (10–24 px)"; color: backend.theme.textMuted; font.pixelSize: 10 }
+                        Text { text: backend.i18n["settings.font_size_label"]; color: backend.theme.text; font.pixelSize: 12; font.weight: Font.Medium }
+                        Text { text: backend.i18n["settings.font_size_desc"]; color: backend.theme.textMuted; font.pixelSize: 10 }
                     }
                     SpinBox {
                         id: fontSpin
@@ -344,27 +432,27 @@ Dialog {
                     id: notifSwitch
                     Layout.fillWidth: true
                     checked: root._notifications
-                    text: backend.isKdeDesktop ? "Notifications bureau KDE" : "Notifications bureau"
+                    text: backend.isKdeDesktop ? backend.i18n["settings.notifications_kde"] : backend.i18n["settings.notifications_generic"]
                 }
                 Switch {
                     id: permNotifSwitch
                     Layout.fillWidth: true
                     checked: root._notifyPerm
                     enabled: notifSwitch.checked
-                    text: "Notifier les demandes de permission"
+                    text: backend.i18n["settings.notify_perm"]
                 }
                 Switch {
                     id: finishNotifSwitch
                     Layout.fillWidth: true
                     checked: root._notifyFinish
                     enabled: notifSwitch.checked
-                    text: "Notifier la fin de génération en arrière-plan"
+                    text: backend.i18n["settings.notify_finish"]
                 }
 
                 RowLayout {
                     Layout.fillWidth: true
                     visible: backend.isKdeDesktop
-                    Text { Layout.fillWidth: true; text: "Préfixe KRunner"; color: backend.theme.text }
+                    Text { Layout.fillWidth: true; text: backend.i18n["settings.krunner_prefix"]; color: backend.theme.text }
                     TextField {
                         id: prefixField
                         Layout.preferredWidth: 120
@@ -375,7 +463,7 @@ Dialog {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Text { Layout.fillWidth: true; text: "Actualisation quota (sec)"; color: backend.theme.text }
+                    Text { Layout.fillWidth: true; text: backend.i18n["settings.usage_interval"]; color: backend.theme.text }
                     SpinBox { id: usageSpin; from: 30; to: 900; stepSize: 30; value: root._usageInterval }
                 }
 
@@ -402,14 +490,14 @@ Dialog {
                             color: backend.theme.text
                             font.pixelSize: 11
                             wrapMode: Text.Wrap
-                            text: (backend.isKdeDesktop ? "Intégration KDE incomplète (" : "Intégration bureau incomplète (")
-                                + backend.integrationsMissing.length + " manquant(s))."
+                            text: (backend.isKdeDesktop ? backend.i18n["settings.integ_incomplete_kde"] : backend.i18n["settings.integ_incomplete_generic"])
+                                .replace("{count}", backend.integrationsMissing.length)
                         }
 
                         Button {
                             text: backend.integrationsInstalling
-                                ? "Installation…"
-                                : (backend.isKdeDesktop ? "Installer KDE" : "Installer")
+                                ? backend.i18n["common.installing"]
+                                : (backend.isKdeDesktop ? backend.i18n["settings.integ_install_kde"] : backend.i18n["common.install"])
                             enabled: !backend.integrationsInstalling
                             onClicked: backend.installIntegrations()
                         }
@@ -430,9 +518,9 @@ Dialog {
                         color: backend.theme.textMuted
                         font.pixelSize: 11
                         wrapMode: Text.Wrap
-                        text: backend.isKdeDesktop
-                            ? ("Raccourcis globaux KDE :\n• HUD (reprendre) : Goomini HUD (" + (backend.settingsMap.hud_shortcut_hint || "Meta+Shift+G") + ")\n• HUD (nouvelle conv.) : Goomini HUD (Nouvelle) (" + (backend.settingsMap.hud_new_shortcut_hint || "Meta+Ctrl+G") + ")\nConfigurables dans Configuration du système → Raccourcis.")
-                            : ("Raccourcis globaux :\n• HUD (reprendre) : goomini --toggle-hud (" + (backend.settingsMap.hud_shortcut_hint || "Meta+Shift+G") + ")\n• HUD (nouvelle conv.) : goomini --toggle-hud-new (" + (backend.settingsMap.hud_new_shortcut_hint || "Meta+Ctrl+G") + ")\nConfigurables dans Paramètres → Clavier → Raccourcis personnalisés.")
+                        text: (backend.isKdeDesktop ? backend.i18n["settings.shortcuts_kde"] : backend.i18n["settings.shortcuts_generic"])
+                            .replace("{hud}", backend.settingsMap.hud_shortcut_hint || "Meta+Shift+G")
+                            .replace("{hudNew}", backend.settingsMap.hud_new_shortcut_hint || "Meta+Ctrl+G")
                     }
                 }
             }
@@ -471,8 +559,8 @@ Dialog {
                                 spacing: 1
                                 Text {
                                     Layout.fillWidth: true
-                                    text: backend.accountEmail ? ("Compte : " + backend.accountEmail)
-                                         : (backend.accountSignedIn ? "Compte : connecté" : "Compte : non connecté")
+                                    text: backend.accountEmail ? backend.i18n["settings.account_email"].replace("{email}", backend.accountEmail)
+                                         : (backend.accountSignedIn ? backend.i18n["settings.account_connected"] : backend.i18n["settings.account_disconnected"])
                                     color: backend.theme.text
                                     font.pixelSize: 12
                                     font.weight: Font.DemiBold
@@ -488,12 +576,12 @@ Dialog {
                                 }
                             }
                             Button {
-                                text: backend.accountSwitching ? "En cours…" : "Changer"
+                                text: backend.accountSwitching ? backend.i18n["settings.switching"] : backend.i18n["common.switch"]
                                 enabled: !backend.accountSwitching
                                 onClicked: backend.switchAccount()
                             }
                             Button {
-                                text: "Déconnexion"
+                                text: backend.i18n["common.logout"]
                                 enabled: !backend.accountSwitching && backend.accountSignedIn
                                 onClicked: backend.logoutAccount()
                             }
@@ -531,14 +619,18 @@ Dialog {
                             ComboBox {
                                 id: updateChannelBox
                                 Layout.preferredWidth: 110
-                                model: ["Auto", "Stable", "Unstable"]
+                                model: [
+                                    backend.i18n["settings.channel_auto"],
+                                    backend.i18n["settings.channel_stable"],
+                                    backend.i18n["settings.channel_unstable"]
+                                ]
                             }
                         }
 
                         Switch {
                             id: autoCheckUpdSwitch
                             checked: root._checkUpdates
-                            text: "Vérifier les mises à jour automatiquement"
+                            text: backend.i18n["settings.auto_check_updates"]
                         }
 
                         RowLayout {
@@ -546,25 +638,25 @@ Dialog {
                             spacing: 8
                             Text {
                                 Layout.fillWidth: true
-                                text: backend.appUpdateStatus || (backend.isRunningAppImage ? "Prêt" : "Mode dépôt (git)")
+                                text: backend.appUpdateStatus || (backend.isRunningAppImage ? backend.i18n["common.ready"] : backend.i18n["settings.repo_mode"])
                                 color: backend.theme.textMuted
                                 font.pixelSize: 10
                                 wrapMode: Text.Wrap
                             }
                             Button {
-                                text: backend.appUpdateChecking ? "Vérification…" : "Vérifier"
+                                text: backend.appUpdateChecking ? backend.i18n["common.checking"] : backend.i18n["common.check"]
                                 enabled: !backend.appUpdateChecking && !backend.appUpdateDownloading
                                 onClicked: backend.checkForUpdates(true)
                             }
                             Button {
                                 visible: backend.appUpdateAvailable && !backend.appUpdateReady && backend.isRunningAppImage
-                                text: backend.appUpdateDownloading ? (backend.appUpdateProgress + "%") : "Installer"
+                                text: backend.appUpdateDownloading ? (backend.appUpdateProgress + "%") : backend.i18n["common.install"]
                                 enabled: !backend.appUpdateDownloading
                                 onClicked: backend.downloadAndInstallUpdate()
                             }
                             Button {
                                 visible: backend.appUpdateReady
-                                text: "Redémarrer"
+                                text: backend.i18n["common.restart"]
                                 onClicked: backend.restartForUpdate()
                             }
                         }
@@ -608,7 +700,7 @@ Dialog {
                                 }
                             }
                             Button {
-                                text: backend.agyUpdating ? "Mise à jour…" : "Mettre à jour agy"
+                                text: backend.agyUpdating ? backend.i18n["settings.updating_agy"] : backend.i18n["settings.update_agy"]
                                 enabled: !backend.agyUpdating
                                 onClicked: backend.updateAgy()
                             }

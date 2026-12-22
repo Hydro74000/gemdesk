@@ -4,7 +4,7 @@ import QtQuick.Layouts
 
 Dialog {
     id: root
-    title: "Mémoire & Règles agy"
+    title: backend.i18n["memory.title"]
     width: 920
     height: 620
     modal: true
@@ -106,7 +106,7 @@ Dialog {
             spacing: 10
 
             Text {
-                text: "Mémoire & Règles agy"
+                text: backend.i18n["memory.title"]
                 color: backend.theme.text
                 font.pixelSize: 15
                 font.weight: Font.Bold
@@ -131,7 +131,7 @@ Dialog {
             Item { Layout.fillWidth: true }
 
             Button {
-                text: "+ Nouveau"
+                text: backend.i18n["memory.new"]
                 onClicked: newDialog.open()
                 background: Rectangle {
                     radius: 6
@@ -150,7 +150,7 @@ Dialog {
             ToolButton {
                 text: "↻"
                 ToolTip.visible: hovered
-                ToolTip.text: "Actualiser"
+                ToolTip.text: backend.i18n["common.refresh"]
                 onClicked: {
                     var p = root.selectedEntry ? root.selectedEntry.path : ""
                     backend.refreshMemory()
@@ -175,9 +175,9 @@ Dialog {
 
             Repeater {
                 model: [
-                    { id: "all", label: "Tout" },
-                    { id: "system", label: "Système" },
-                    { id: "project", label: "Projet : " + backend.currentCwdShort }
+                    { id: "all", label: backend.i18n["common.all"] },
+                    { id: "system", label: backend.i18n["common.system"] },
+                    { id: "project", label: backend.i18n["common.project"] + " : " + backend.currentCwdShort }
                 ]
                 Button {
                     required property var modelData
@@ -203,7 +203,7 @@ Dialog {
 
             TextField {
                 Layout.fillWidth: true
-                placeholderText: "Filtrer les règles / notes…"
+                placeholderText: backend.i18n["memory.search_placeholder"]
                 placeholderTextColor: backend.theme.textMuted
                 color: backend.theme.text
                 font.pixelSize: 12
@@ -237,7 +237,7 @@ Dialog {
                     anchors.centerIn: parent
                     width: parent.width - 24
                     visible: root.filteredEntries.length === 0
-                    text: "Aucun fichier mémoire trouvé.\nCliquez sur « + Nouveau » pour créer une règle système ou projet."
+                    text: backend.i18n["memory.empty"]
                     color: backend.theme.textMuted
                     font.pixelSize: 11
                     horizontalAlignment: Text.AlignHCenter
@@ -299,7 +299,7 @@ Dialog {
                                     Text {
                                         id: scLbl
                                         anchors.centerIn: parent
-                                        text: modelData.scope === "system" ? "Système" : "Projet"
+                                        text: modelData.scope === "system" ? backend.i18n["common.system"] : backend.i18n["common.project"]
                                         color: backend.theme.textMuted
                                         font.pixelSize: 9
                                     }
@@ -312,14 +312,14 @@ Dialog {
                                     Text {
                                         id: kLbl
                                         anchors.centerIn: parent
-                                        text: modelData.kind === "rule" ? "Règle" : (modelData.kind === "knowledge" ? "Knowledge" : "Toujours actif")
+                                        text: modelData.kind === "rule" ? backend.i18n["memory.kind_rule"] : (modelData.kind === "knowledge" ? backend.i18n["memory.kind_knowledge"] : backend.i18n["memory.kind_always"])
                                         color: backend.theme.textMuted
                                         font.pixelSize: 9
                                     }
                                 }
                                 Text {
                                     visible: Boolean(modelData.requiresFrontmatter)
-                                    text: modelData.trigger || "sans trigger"
+                                    text: modelData.trigger || backend.i18n["memory.no_trigger"]
                                     color: modelData.validFrontmatter ? backend.theme.accent : backend.theme.warning
                                     font.pixelSize: 9
                                 }
@@ -349,7 +349,7 @@ Dialog {
                 Text {
                     anchors.centerIn: parent
                     visible: !root.selectedEntry
-                    text: "Sélectionnez un fichier mémoire à éditer."
+                    text: backend.i18n["memory.select_hint"]
                     color: backend.theme.textMuted
                     font.pixelSize: 12
                 }
@@ -384,7 +384,7 @@ Dialog {
                         ToolButton {
                             text: "⧉"
                             ToolTip.visible: hovered
-                            ToolTip.text: "Copier le chemin"
+                            ToolTip.text: backend.i18n["memory.copy_path"]
                             onClicked: {
                                 if (root.selectedEntry) backend.copyText(root.selectedEntry.path)
                             }
@@ -407,7 +407,7 @@ Dialog {
                             color: backend.theme.warning
                             font.pixelSize: 11
                             wrapMode: Text.Wrap
-                            text: "Frontmatter YAML manquant ou trigger invalide : agy ignore cette règle tant qu'elle n'est pas enregistrée avec un trigger valide."
+                            text: backend.i18n["memory.frontmatter_warn"]
                         }
                     }
 
@@ -432,7 +432,7 @@ Dialog {
                         TextField {
                             id: descField
                             Layout.fillWidth: true
-                            placeholderText: "Description courte (recommandée, requise pour model_decision)"
+                            placeholderText: backend.i18n["memory.desc_placeholder"]
                             placeholderTextColor: backend.theme.textMuted
                             color: backend.theme.text
                             font.pixelSize: 11
@@ -462,7 +462,7 @@ Dialog {
                             font.pixelSize: 12
                             wrapMode: TextEdit.Wrap
                             selectByMouse: true
-                            placeholderText: "Contenu Markdown de la règle / mémoire…"
+                            placeholderText: backend.i18n["memory.body_placeholder"]
                             placeholderTextColor: backend.theme.textMuted
                             onTextChanged: root.dirty = true
                             background: Rectangle {
@@ -481,7 +481,7 @@ Dialog {
 
                         Text {
                             Layout.fillWidth: true
-                            text: root.dirty ? "Modifications non enregistrées" : (backend.memoryStatus || "")
+                            text: root.dirty ? backend.i18n["memory.unsaved"] : (backend.memoryStatus || "")
                             color: root.dirty ? backend.theme.warning : backend.theme.textMuted
                             font.pixelSize: 11
                             elide: Text.ElideRight
@@ -489,12 +489,12 @@ Dialog {
 
                         Button {
                             visible: !root.confirmDelete
-                            text: "Supprimer"
+                            text: backend.i18n["common.delete"]
                             onClicked: root.confirmDelete = true
                         }
                         Button {
                             visible: root.confirmDelete
-                            text: "Confirmer suppression"
+                            text: backend.i18n["memory.confirm_delete"]
                             background: Rectangle { radius: 6; color: backend.theme.danger }
                             contentItem: Text {
                                 text: parent.text
@@ -514,12 +514,12 @@ Dialog {
                         }
                         Button {
                             visible: root.confirmDelete
-                            text: "Annuler"
+                            text: backend.i18n["common.cancel"]
                             onClicked: root.confirmDelete = false
                         }
 
                         Button {
-                            text: "Enregistrer"
+                            text: backend.i18n["common.save"]
                             enabled: Boolean(root.selectedEntry)
                             background: Rectangle {
                                 radius: 6
@@ -544,7 +544,7 @@ Dialog {
     // Inline create dialog
     Dialog {
         id: newDialog
-        title: "Nouveau fichier mémoire"
+        title: backend.i18n["memory.new_title"]
         width: 440
         modal: true
         anchors.centerIn: Overlay.overlay
@@ -580,27 +580,27 @@ Dialog {
 
             RowLayout {
                 Layout.fillWidth: true
-                Text { Layout.preferredWidth: 80; text: "Portée"; color: backend.theme.text; font.pixelSize: 12 }
+                Text { Layout.preferredWidth: 80; text: backend.i18n["memory.scope"]; color: backend.theme.text; font.pixelSize: 12 }
                 ComboBox {
                     id: newScopeBox
                     Layout.fillWidth: true
-                    model: ["Système (~/.gemini)", "Projet (" + backend.currentCwdShort + ")"]
+                    model: [backend.i18n["memory.scope_system"], backend.i18n["common.project"] + " (" + backend.currentCwdShort + ")"]
                 }
             }
 
             RowLayout {
                 Layout.fillWidth: true
-                Text { Layout.preferredWidth: 80; text: "Type"; color: backend.theme.text; font.pixelSize: 12 }
+                Text { Layout.preferredWidth: 80; text: backend.i18n["memory.type"]; color: backend.theme.text; font.pixelSize: 12 }
                 ComboBox {
                     id: newKindBox
                     Layout.fillWidth: true
-                    model: ["Règle modulaire (rules/*.md)", "Fichier autonome (AGENTS.md / GEMINI.md)", "Note knowledge (système)"]
+                    model: [backend.i18n["memory.type_rule"], backend.i18n["memory.type_file"], backend.i18n["memory.type_knowledge"]]
                 }
             }
 
             RowLayout {
                 Layout.fillWidth: true
-                Text { Layout.preferredWidth: 80; text: "Nom"; color: backend.theme.text; font.pixelSize: 12 }
+                Text { Layout.preferredWidth: 80; text: backend.i18n["memory.name"]; color: backend.theme.text; font.pixelSize: 12 }
                 TextField {
                     id: newNameField
                     Layout.fillWidth: true
@@ -621,11 +621,11 @@ Dialog {
 
             RowLayout {
                 Layout.fillWidth: true
-                Text { Layout.preferredWidth: 80; text: "Description"; color: backend.theme.text; font.pixelSize: 12 }
+                Text { Layout.preferredWidth: 80; text: backend.i18n["memory.description"]; color: backend.theme.text; font.pixelSize: 12 }
                 TextField {
                     id: newDescField
                     Layout.fillWidth: true
-                    placeholderText: "Optionnel (requis pour model_decision)"
+                    placeholderText: backend.i18n["memory.desc_optional"]
                 }
             }
         }

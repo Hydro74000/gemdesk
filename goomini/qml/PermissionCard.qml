@@ -34,7 +34,7 @@ Rectangle {
 
             Text {
                 Layout.fillWidth: true
-                text: root.permission.title || "Autorisation requise"
+                text: root.permission.title || backend.i18n["permission.title_fallback"]
                 color: backend.theme.text
                 font.pixelSize: 13
                 font.weight: Font.DemiBold
@@ -117,7 +117,7 @@ Rectangle {
             }
 
             Button {
-                text: "Annuler"
+                text: backend.i18n["common.cancel"]
                 font.pixelSize: 12
                 background: Rectangle {
                     radius: 6

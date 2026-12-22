@@ -31,7 +31,7 @@ TextEdit {
         popupType: Popup.Window
 
         MenuItem {
-            text: "Copier"
+            text: backend.i18n["common.copy"]
             enabled: root.selectedText.length > 0
             onTriggered: {
                 if (root.selectedText.length > 0) {
@@ -40,7 +40,7 @@ TextEdit {
             }
         }
         MenuItem {
-            text: "Copier tout"
+            text: backend.i18n["common.copy_all"]
             enabled: root.text.length > 0
             onTriggered: {
                 root.selectAll()
@@ -50,7 +50,7 @@ TextEdit {
         }
         MenuSeparator {}
         MenuItem {
-            text: "Tout sélectionner"
+            text: backend.i18n["common.select_all"]
             enabled: root.text.length > 0
             onTriggered: root.selectAll()
         }

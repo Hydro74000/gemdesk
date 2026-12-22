@@ -102,6 +102,7 @@ class Settings:
     show_thinking_expanded: bool = False
     compact_tool_steps: bool = True
     sidebar_collapsed: bool = False
+    language: str = "auto"    # "auto" | "fr" | "en" | "de" | "nl" | "es" | "pt" | "ja" | "zh-TW"
     theme_mode: str = "auto"  # "auto" | "light" | "dark"
     ui_zoom: int = 100        # percentage: 75..150
     font_size: int = 13
@@ -128,6 +129,15 @@ class Settings:
         if "theme_mode" in filtered:
             tm = str(filtered["theme_mode"]).strip().lower()
             filtered["theme_mode"] = tm if tm in ("auto", "light", "dark") else "auto"
+        if "language" in filtered:
+            valid_langs = {"auto", "fr", "en", "de", "nl", "es", "pt", "ja", "zh-TW"}
+            lang = str(filtered["language"]).strip()
+            if lang.lower() == "auto":
+                filtered["language"] = "auto"
+            elif lang in valid_langs:
+                filtered["language"] = lang
+            else:
+                filtered["language"] = "auto"
         if "update_channel" in filtered:
             ch = str(filtered["update_channel"]).strip().lower()
             filtered["update_channel"] = ch if ch in ("auto", "stable", "unstable") else "auto"

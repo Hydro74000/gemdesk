@@ -57,9 +57,12 @@ Item {
             if (pActive) {
                 pLabel = (pDone + 1) + "/" + pTotal + " · " + pActive.title
             } else if (pDone + pErrs >= pTotal) {
-                pLabel = pTotal + "/" + pTotal + " étapes terminées" + (pErrs > 0 ? (" (" + pErrs + " échec)") : "")
+                pLabel = (pErrs > 0
+                    ? backend.i18n["message.steps_done_errors"].replace("{errs}", pErrs)
+                    : backend.i18n["message.steps_done"]).replace(/\{total\}/g, pTotal)
             } else {
-                pLabel = pDone + "/" + pTotal + " étapes" + (plans[pTotal - 1] ? (" · " + plans[pTotal - 1].title) : "")
+                pLabel = backend.i18n["message.steps_count"].replace("{done}", pDone).replace("{total}", pTotal)
+                    + (plans[pTotal - 1] ? (" · " + plans[pTotal - 1].title) : "")
             }
             return {
                 hasPlan: true,
@@ -88,10 +91,13 @@ Item {
         var ratio = total > 0 ? (done + errs) / total : 0
         var label = ""
         if (inProg || root.streaming) {
-            label = "Progression " + (done + errs) + "/" + total + (active && active.title ? (" · " + active.title) : "")
+            label = backend.i18n["message.progress_label"].replace("{current}", done + errs).replace("{total}", total)
+                + (active && active.title ? (" · " + active.title) : "")
         } else if (total > 0) {
-            label = total + (total > 1 ? " étapes" : " étape")
-            if (errs > 0) label += " (" + errs + (errs > 1 ? " erreurs)" : " erreur)")
+            label = (total > 1 ? backend.i18n["message.step_plural"] : backend.i18n["message.step_single"]).replace("{total}", total)
+            if (errs > 0) {
+                label += (errs > 1 ? backend.i18n["message.error_plural"] : backend.i18n["message.error_single"]).replace("{errs}", errs)
+            }
             if (active && active.title) label += " · " + active.title
         }
         return {
@@ -136,7 +142,7 @@ Item {
                 spacing: 8
 
                 Text {
-                    text: root.isUser ? "Vous" : "Gemini"
+                    text: root.isUser ? backend.i18n["common.you"] : backend.i18n["common.gemini"]
                     color: root.isUser ? backend.theme.accent : backend.theme.text
                     font.pixelSize: 11
                     font.weight: Font.Bold
@@ -151,7 +157,7 @@ Item {
 
                 Text {
                     visible: root.streaming
-                    text: "● en cours…"
+                    text: backend.i18n["message.streaming"]
                     color: backend.theme.accent
                     font.pixelSize: 10
                 }
@@ -163,7 +169,7 @@ Item {
                     implicitWidth: 24
                     implicitHeight: 22
                     ToolTip.visible: hovered
-                    ToolTip.text: "Promouvoir en mémoire (knowledge / règle)"
+                    ToolTip.text: backend.i18n["message.promote_tooltip"]
                     onClicked: backend.openPromoteMemory(root.index)
                     contentItem: Item {
                         IconGlyph {
@@ -185,7 +191,7 @@ Item {
                     implicitHeight: 22
                     text: "⧉"
                     ToolTip.visible: hovered
-                    ToolTip.text: "Copier le Markdown"
+                    ToolTip.text: backend.i18n["message.copy_markdown_tooltip"]
                     onClicked: backend.copyMessage(root.index)
                     contentItem: Text {
                         text: parent.text
@@ -264,7 +270,7 @@ Item {
 
                         Text {
                             Layout.alignment: Qt.AlignTop
-                            text: (root.thoughtExpanded ? "▾ " : "▸ ") + "Raisonnement"
+                            text: (root.thoughtExpanded ? "▾ " : "▸ ") + backend.i18n["message.reasoning"]
                             color: (root.streaming && !root.htmlText) ? backend.theme.accent : backend.theme.textMuted
                             font.pixelSize: 11
                             font.weight: Font.Medium
@@ -288,7 +294,7 @@ Item {
 
                         Text {
                             Layout.alignment: Qt.AlignTop
-                            text: root.thoughtExpanded ? "Masquer" : "Déplier"
+                            text: root.thoughtExpanded ? backend.i18n["common.hide"] : backend.i18n["common.show"]
                             color: backend.theme.textMuted
                             font.pixelSize: 10
                         }
@@ -356,7 +362,7 @@ Item {
                         }
 
                         Text {
-                            text: root.stepsExpanded ? "Masquer ▾" : "Détails ▸"
+                            text: root.stepsExpanded ? (backend.i18n["common.hide"] + " ▾") : (backend.i18n["common.details"] + " ▸")
                             color: backend.theme.textMuted
                             font.pixelSize: 10
                         }
@@ -413,9 +419,9 @@ Item {
 
                         Text {
                             visible: root.stepsSummary.toolCount > 0 && root.compactSteps
-                            text: root.rawToolsExpanded
-                                ? ("Masquer les " + root.stepsSummary.toolCount + " appels techniques ▾")
-                                : ("Voir les " + root.stepsSummary.toolCount + " appels techniques ▸")
+                            text: (root.rawToolsExpanded
+                                ? backend.i18n["message.raw_tools_hide"]
+                                : backend.i18n["message.raw_tools_show"]).replace("{count}", root.stepsSummary.toolCount)
                             color: backend.theme.accent
                             font.pixelSize: 10
                             MouseArea {
@@ -492,7 +498,7 @@ Item {
             Text {
                 Layout.fillWidth: true
                 visible: !root.isUser && root.streaming && !root.htmlText && !root.thought && (!root.toolCalls || root.toolCalls.length === 0)
-                text: "Réflexion…"
+                text: backend.i18n["message.thinking_status"]
                 color: backend.theme.textMuted
                 font.italic: true
                 font.pixelSize: 12

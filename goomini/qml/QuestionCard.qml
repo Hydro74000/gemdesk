@@ -158,10 +158,10 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 text: root.submitted
-                    ? "Réponses envoyées"
+                    ? backend.i18n["question.sent"]
                     : ((root.questions || []).length > 1
-                        ? "Questions (" + (root.questions || []).length + ")"
-                        : "Question")
+                        ? backend.i18n["question.title_multi"].replace("{count}", (root.questions || []).length)
+                        : backend.i18n["question.title_single"])
                 color: root.submitted ? backend.theme.success : backend.theme.accent
                 font.pixelSize: 12
                 font.weight: Font.Bold
@@ -169,7 +169,9 @@ Rectangle {
 
             Text {
                 visible: !root.submitted
-                text: root.answeredCount + " / " + (root.questions || []).length + " répondues"
+                text: backend.i18n["question.answered_count"]
+                    .replace("{answered}", root.answeredCount)
+                    .replace("{total}", (root.questions || []).length)
                 color: backend.theme.textMuted
                 font.pixelSize: 10
             }
@@ -198,7 +200,7 @@ Rectangle {
                 Text {
                     Layout.fillWidth: true
                     text: (qBlock.qIdx + 1) + ". " + (qBlock.modelData.question || "")
-                        + (qBlock.isMulti ? "  (choix multiples)" : "")
+                        + (qBlock.isMulti ? backend.i18n["question.multi_hint"] : "")
                     color: backend.theme.text
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
@@ -278,7 +280,7 @@ Rectangle {
                                 Text {
                                     id: recLbl
                                     anchors.centerIn: parent
-                                    text: "Recommandé"
+                                    text: backend.i18n["question.recommended"]
                                     color: backend.theme.success
                                     font.pixelSize: 9
                                     font.weight: Font.DemiBold
@@ -346,7 +348,7 @@ Rectangle {
 
                             Text {
                                 Layout.fillWidth: true
-                                text: "Autre (réponse libre)"
+                                text: backend.i18n["question.other_label"]
                                 color: backend.theme.text
                                 font.pixelSize: 12
                                 font.weight: otherRect.selected ? Font.Medium : Font.Normal
@@ -358,7 +360,7 @@ Rectangle {
                             Layout.fillWidth: true
                             visible: otherRect.selected
                             enabled: !root.submitted
-                            placeholderText: "Précisez votre réponse…"
+                            placeholderText: backend.i18n["question.other_placeholder"]
                             placeholderTextColor: backend.theme.textMuted
                             color: backend.theme.text
                             font.pixelSize: 12
@@ -407,7 +409,7 @@ Rectangle {
             Item { Layout.fillWidth: true }
 
             Button {
-                text: "Envoyer les réponses"
+                text: backend.i18n["question.submit"]
                 enabled: root.answeredCount > 0 && backend.connected
                 leftPadding: 14
                 rightPadding: 14

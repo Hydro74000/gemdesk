@@ -24,7 +24,7 @@ Popup {
             Layout.fillWidth: true
             Text {
                 Layout.fillWidth: true
-                text: "Quotas & Utilisation"
+                text: backend.i18n["usage.title"]
                 color: backend.theme.text
                 font.pixelSize: 14
                 font.weight: Font.Bold
@@ -86,7 +86,7 @@ Popup {
                             Layout.fillWidth: true
                             Text {
                                 Layout.fillWidth: true
-                                text: modelData.window === "5h" ? "Fenêtre 5h" : (modelData.window === "weekly" ? "Hebdomadaire" : modelData.name)
+                                text: modelData.window === "5h" ? backend.i18n["usage.window_5h"] : (modelData.window === "weekly" ? backend.i18n["usage.window_weekly"] : modelData.name)
                                 color: backend.theme.textMuted
                                 font.pixelSize: 11
                             }

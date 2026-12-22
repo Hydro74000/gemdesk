@@ -121,13 +121,13 @@ ApplicationWindow {
 
     FolderDialog {
         id: folderDialog
-        title: "Choisir un dossier projet"
+        title: backend.i18n["composer.folder_dialog"]
         onAccepted: backend.setProjectDirectory(selectedFolder.toString())
     }
 
     FileDialog {
         id: fileDialog
-        title: "Joindre un ou plusieurs fichiers"
+        title: backend.i18n["composer.file_dialog"]
         fileMode: FileDialog.OpenFiles
         onAccepted: {
             for (var i = 0; i < selectedFiles.length; i++) {
@@ -146,7 +146,7 @@ ApplicationWindow {
 
     Dialog {
         id: webTransferDialog
-        title: "Transférer vers Gemini Web (Chat)"
+        title: backend.i18n["web.dialog_title"]
         width: 580
         height: 440
         modal: true
@@ -172,7 +172,7 @@ ApplicationWindow {
 
             Text {
                 Layout.fillWidth: true
-                text: "Vérifiez et modifiez ce brief avant copie : les appels d'outils, journaux bruts, pièces jointes et secrets évidents sont exclus. (Pensez que Klipper garde l'historique du presse-papiers.)"
+                text: backend.i18n["web.dialog_hint"]
                 color: backend.theme.textMuted
                 font.pixelSize: 11
                 wrapMode: Text.Wrap
@@ -200,19 +200,19 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 spacing: 8
                 Button {
-                    text: "Annuler"
+                    text: backend.i18n["common.cancel"]
                     onClicked: webTransferDialog.close()
                 }
                 Item { Layout.fillWidth: true }
                 Button {
-                    text: "Copier seul"
+                    text: backend.i18n["web.copy_only"]
                     onClicked: {
                         backend.copyBriefOnly(webBriefArea.text)
                         webTransferDialog.close()
                     }
                 }
                 Button {
-                    text: "Copier & ouvrir Gemini Web"
+                    text: backend.i18n["web.copy_and_open"]
                     background: Rectangle {
                         radius: 6
                         color: parent.hovered ? backend.theme.accentHover : backend.theme.accent
@@ -236,7 +236,7 @@ ApplicationWindow {
 
     Dialog {
         id: promoteMemoryDialog
-        title: "Promouvoir en mémoire"
+        title: backend.i18n["promote.title"]
         width: 540
         height: 430
         modal: true
@@ -244,14 +244,14 @@ ApplicationWindow {
         standardButtons: Dialog.Cancel | Dialog.Save
 
         readonly property var targetOptions: [
-            { value: "knowledge", label: "Note globale (knowledge/)" },
-            { value: "system_rule", label: "Règle globale (config/rules/)" },
-            { value: "project_rule", label: "Règle projet (.agents/rules/)" }
+            { value: "knowledge", label: backend.i18n["promote.target_knowledge"] },
+            { value: "system_rule", label: backend.i18n["promote.target_system_rule"] },
+            { value: "project_rule", label: backend.i18n["promote.target_project_rule"] }
         ]
         readonly property var triggerOptions: [
-            { value: "model_decision", label: "Auto selon le contexte (model_decision)" },
-            { value: "always_on", label: "Toujours active (always_on)" },
-            { value: "manual", label: "Manuelle (manual)" }
+            { value: "model_decision", label: backend.i18n["promote.trigger_model"] },
+            { value: "always_on", label: backend.i18n["promote.trigger_always"] },
+            { value: "manual", label: backend.i18n["promote.trigger_manual"] }
         ]
 
         function openWith(suggestedTitle, rawBody) {
@@ -292,7 +292,7 @@ ApplicationWindow {
             spacing: 8
 
             Text {
-                text: "Titre (nom de la note ou règle) :"
+                text: backend.i18n["promote.label_title"]
                 color: backend.theme.textMuted
                 font.pixelSize: 11
             }
@@ -301,7 +301,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 color: backend.theme.text
                 font.pixelSize: 13
-                placeholderText: "Ex. Accès SSH Jonsbo"
+                placeholderText: backend.i18n["promote.placeholder_title"]
                 background: Rectangle {
                     radius: 6
                     color: backend.theme.surface
@@ -317,7 +317,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     spacing: 3
                     Text {
-                        text: "Destination :"
+                        text: backend.i18n["promote.label_dest"]
                         color: backend.theme.textMuted
                         font.pixelSize: 11
                     }
@@ -334,7 +334,7 @@ ApplicationWindow {
                     visible: promoteTargetBox.currentIndex !== 0
                     spacing: 3
                     Text {
-                        text: "Déclenchement :"
+                        text: backend.i18n["promote.label_trigger"]
                         color: backend.theme.textMuted
                         font.pixelSize: 11
                     }
@@ -349,7 +349,7 @@ ApplicationWindow {
             }
 
             Text {
-                text: "Contenu Markdown à mémoriser (modifiable avant enregistrement) :"
+                text: backend.i18n["promote.label_body"]
                 color: backend.theme.textMuted
                 font.pixelSize: 11
             }
@@ -375,7 +375,7 @@ ApplicationWindow {
 
     Dialog {
         id: renameDialog
-        title: "Renommer la conversation"
+        title: backend.i18n["rename.title"]
         width: 420
         modal: true
         anchors.centerIn: Overlay.overlay
@@ -409,7 +409,7 @@ ApplicationWindow {
         contentItem: ColumnLayout {
             spacing: 8
             Text {
-                text: "Nouveau titre :"
+                text: backend.i18n["rename.label"]
                 color: backend.theme.textMuted
                 font.pixelSize: 12
             }
@@ -431,7 +431,7 @@ ApplicationWindow {
 
     Dialog {
         id: installDialog
-        title: backend.isKdeDesktop ? "Installer l'intégration KDE ?" : "Installer l'intégration bureau ?"
+        title: backend.isKdeDesktop ? backend.i18n["install.dialog_title_kde"] : backend.i18n["install.dialog_title_generic"]
         width: 460
         modal: true
         anchors.centerIn: Overlay.overlay
@@ -452,10 +452,10 @@ ApplicationWindow {
                 anchors.leftMargin: 18
                 anchors.verticalCenter: parent.verticalCenter
                 text: backend.isKdeDesktop
-                    ? "Installer l'intégration KDE Plasma ?"
+                    ? backend.i18n["install.dialog_title_kde"]
                     : (backend.desktopEnvironment === "gnome"
-                        ? "Installer l'intégration GNOME ?"
-                        : "Installer l'intégration bureau ?")
+                        ? backend.i18n["install.dialog_title_gnome"]
+                        : backend.i18n["install.dialog_title_generic"])
                 color: backend.theme.text
                 font.pixelSize: 15
                 font.weight: Font.Bold
@@ -470,8 +470,8 @@ ApplicationWindow {
                 font.pixelSize: 12
                 wrapMode: Text.Wrap
                 text: backend.isKdeDesktop
-                    ? "Goomini n'est pas encore complètement intégré à votre bureau KDE. Voulez-vous installer maintenant les composants utilisateur (sans modifier le système) ?"
-                    : "Goomini n'est pas encore complètement intégré à votre bureau. Voulez-vous installer maintenant les composants utilisateur (sans modifier le système) ?"
+                    ? backend.i18n["install.dialog_body_kde"]
+                    : backend.i18n["install.dialog_body_generic"]
             }
             Rectangle {
                 Layout.fillWidth: true
@@ -485,7 +485,9 @@ ApplicationWindow {
                     color: backend.theme.textMuted
                     font.pixelSize: 11
                     wrapMode: Text.Wrap
-                    text: "Manquants (" + backend.integrationsMissing.length + ") : " + backend.integrationsMissing.join(", ")
+                    text: backend.i18n["install.missing"]
+                        .replace("{count}", backend.integrationsMissing.length)
+                        .replace("{items}", backend.integrationsMissing.join(", "))
                 }
             }
             Text {
@@ -494,14 +496,14 @@ ApplicationWindow {
                 font.pixelSize: 11
                 wrapMode: Text.Wrap
                 text: backend.isKdeDesktop
-                    ? "Raccourcis activés : Meta+Shift+G (HUD) et Meta+Ctrl+G (Nouvelle discussion), plugin KRunner, menus Dolphin et Plasmoid."
-                    : "Composants installés : lanceur ~/.local/bin/goomini, icône, entrées d'application (dont HUD) et service systemd --user."
+                    ? backend.i18n["install.summary_kde"]
+                    : backend.i18n["install.summary_generic"]
             }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
                 Button {
-                    text: "Ne plus demander"
+                    text: backend.i18n["common.never_ask"]
                     onClicked: {
                         backend.dismissInstallPrompt()
                         installDialog.close()
@@ -509,11 +511,11 @@ ApplicationWindow {
                 }
                 Item { Layout.fillWidth: true }
                 Button {
-                    text: "Plus tard"
+                    text: backend.i18n["common.later"]
                     onClicked: installDialog.close()
                 }
                 Button {
-                    text: backend.integrationsInstalling ? "Installation…" : "Installer"
+                    text: backend.integrationsInstalling ? backend.i18n["common.installing"] : backend.i18n["common.install"]
                     enabled: !backend.integrationsInstalling
                     background: Rectangle {
                         radius: 6
@@ -603,7 +605,7 @@ ApplicationWindow {
                     implicitHeight: 34
                     ToolTip.visible: hovered
                     ToolTip.delay: 250
-                    ToolTip.text: "Déplier le panneau latéral (Ctrl+B)"
+                    ToolTip.text: backend.i18n["sidebar.expand_tooltip"]
                     onClicked: backend.updateSettings({ sidebar_collapsed: false })
                     contentItem: Item {
                         IconGlyph { anchors.centerIn: parent; name: "sidebar"; size: 17; color: backend.theme.text }
@@ -648,7 +650,7 @@ ApplicationWindow {
                     implicitHeight: 34
                     ToolTip.visible: hovered
                     ToolTip.delay: 250
-                    ToolTip.text: "Nouvelle conversation"
+                    ToolTip.text: backend.i18n["common.new_conversation"]
                     onClicked: backend.newConversation()
                     background: Rectangle {
                         radius: 8
@@ -667,8 +669,8 @@ ApplicationWindow {
                     ToolTip.visible: hovered
                     ToolTip.delay: 250
                     ToolTip.text: backend.accountEmail
-                        ? ("Changer de compte (" + backend.accountEmail + ")")
-                        : "Se connecter / changer de compte Google"
+                        ? backend.i18n["sidebar.account_switch_tooltip"].replace("{email}", backend.accountEmail)
+                        : backend.i18n["sidebar.account_login_tooltip"]
                     onClicked: backend.switchAccount()
                     contentItem: Item {
                         IconGlyph { anchors.centerIn: parent; name: "switch"; size: 16; color: backend.theme.textMuted }
@@ -685,7 +687,7 @@ ApplicationWindow {
                     implicitHeight: 34
                     ToolTip.visible: hovered
                     ToolTip.delay: 250
-                    ToolTip.text: "Ouvrir le HUD rapide"
+                    ToolTip.text: backend.i18n["sidebar.hud_tooltip"]
                     onClicked: backend.requestShowHud()
                     contentItem: Item {
                         IconGlyph { anchors.centerIn: parent; name: "hud"; size: 16; color: backend.theme.textMuted }
@@ -708,8 +710,9 @@ ApplicationWindow {
                     border.width: 1
                     ToolTip.visible: railQuotaMouse.containsMouse
                     ToolTip.delay: 250
-                    ToolTip.text: "Quota 5h : " + (backend.quota5hPercent >= 0 ? backend.quota5hPercent + "%" : "—")
-                        + " · Sem. : " + (backend.quotaWeeklyPercent >= 0 ? backend.quotaWeeklyPercent + "%" : "—")
+                    ToolTip.text: backend.i18n["sidebar.quota_tooltip"]
+                        .replace("{p5}", backend.quota5hPercent >= 0 ? backend.quota5hPercent + "%" : "—")
+                        .replace("{pw}", backend.quotaWeeklyPercent >= 0 ? backend.quotaWeeklyPercent + "%" : "—")
                     ColumnLayout {
                         anchors.centerIn: parent
                         spacing: 2
@@ -754,7 +757,7 @@ ApplicationWindow {
                     implicitHeight: 34
                     ToolTip.visible: hovered
                     ToolTip.delay: 250
-                    ToolTip.text: "Dossier projet : " + backend.currentCwd
+                    ToolTip.text: backend.i18n["sidebar.project_tooltip"].replace("{path}", backend.currentCwd)
                     onClicked: folderDialog.open()
                     contentItem: Item {
                         IconGlyph { anchors.centerIn: parent; name: "folder"; size: 16; color: backend.theme.accent }
@@ -771,7 +774,7 @@ ApplicationWindow {
                     implicitHeight: 34
                     ToolTip.visible: hovered
                     ToolTip.delay: 250
-                    ToolTip.text: "Actualiser les conversations"
+                    ToolTip.text: backend.i18n["sidebar.refresh_tooltip"]
                     onClicked: backend.refreshConversations()
                     contentItem: Item {
                         IconGlyph { anchors.centerIn: parent; name: "refresh"; size: 15; color: backend.theme.text }
@@ -788,7 +791,7 @@ ApplicationWindow {
                     implicitHeight: 34
                     ToolTip.visible: hovered
                     ToolTip.delay: 250
-                    ToolTip.text: "Mémoire & Règles agy (Système + Projet)"
+                    ToolTip.text: backend.i18n["sidebar.memory_tooltip"]
                     onClicked: memoryDialog.open()
                     contentItem: Item {
                         IconGlyph { anchors.centerIn: parent; name: "brain"; size: 16; color: backend.theme.text }
@@ -805,7 +808,7 @@ ApplicationWindow {
                     implicitHeight: 34
                     ToolTip.visible: hovered
                     ToolTip.delay: 250
-                    ToolTip.text: "Paramètres"
+                    ToolTip.text: backend.i18n["sidebar.settings_tooltip"]
                     onClicked: settingsDialog.open()
                     contentItem: Item {
                         IconGlyph { anchors.centerIn: parent; name: "settings"; size: 16; color: backend.theme.text }
@@ -882,7 +885,7 @@ ApplicationWindow {
                         implicitWidth: 28
                         implicitHeight: 28
                         ToolTip.visible: hovered
-                        ToolTip.text: "Ouvrir le HUD rapide"
+                        ToolTip.text: backend.i18n["sidebar.hud_tooltip"]
                         onClicked: backend.requestShowHud()
                         contentItem: Item {
                             IconGlyph { anchors.centerIn: parent; name: "hud"; size: 15; color: backend.theme.textMuted }
@@ -893,7 +896,7 @@ ApplicationWindow {
                         implicitWidth: 28
                         implicitHeight: 28
                         ToolTip.visible: hovered
-                        ToolTip.text: "Replier le panneau latéral (Ctrl+B)"
+                        ToolTip.text: backend.i18n["sidebar.collapse_tooltip"]
                         onClicked: backend.updateSettings({ sidebar_collapsed: true })
                         contentItem: Item {
                             IconGlyph { anchors.centerIn: parent; name: "sidebar"; size: 15; color: backend.theme.textMuted }
@@ -905,7 +908,7 @@ ApplicationWindow {
                 Button {
                     Layout.fillWidth: true
                     height: 36
-                    text: "+ Nouvelle conversation"
+                    text: backend.i18n["sidebar.new_button"]
                     onClicked: backend.newConversation()
                     background: Rectangle {
                         radius: 8
@@ -925,7 +928,7 @@ ApplicationWindow {
                 TextField {
                     id: searchInput
                     Layout.fillWidth: true
-                    placeholderText: "Rechercher…"
+                    placeholderText: backend.i18n["sidebar.search_placeholder"]
                     placeholderTextColor: backend.theme.textMuted
                     color: backend.theme.text
                     font.pixelSize: 12
@@ -990,7 +993,7 @@ ApplicationWindow {
                                 }
                                 Text {
                                     Layout.fillWidth: true
-                                    text: (convItem.isBusy ? "En cours · " : "") + (convItem.cwd ? convItem.cwd.split("/").pop() : "")
+                                    text: (convItem.isBusy ? backend.i18n["sidebar.running_prefix"] : "") + (convItem.cwd ? convItem.cwd.split("/").pop() : "")
                                     color: convItem.isBusy ? backend.theme.accent : backend.theme.textMuted
                                     font.pixelSize: 10
                                     elide: Text.ElideLeft
@@ -1020,7 +1023,7 @@ ApplicationWindow {
                                 implicitWidth: 22
                                 implicitHeight: 22
                                 ToolTip.visible: hovered
-                                ToolTip.text: "Forker la conversation (/fork)"
+                                ToolTip.text: backend.i18n["header.fork_tooltip"]
                                 onClicked: backend.forkConversation(convItem.sessionId)
                                 contentItem: Item {
                                     IconGlyph {
@@ -1042,7 +1045,7 @@ ApplicationWindow {
                                 implicitHeight: 22
                                 text: "✎"
                                 ToolTip.visible: hovered
-                                ToolTip.text: "Renommer"
+                                ToolTip.text: backend.i18n["common.rename"]
                                 onClicked: renameDialog.openFor(convItem.sessionId, convItem.title)
                                 contentItem: Text {
                                     text: parent.text
@@ -1063,7 +1066,7 @@ ApplicationWindow {
                                 implicitHeight: 22
                                 text: "×"
                                 ToolTip.visible: hovered
-                                ToolTip.text: "Supprimer"
+                                ToolTip.text: backend.i18n["common.delete"]
                                 onClicked: backend.deleteConversation(convItem.sessionId)
                                 contentItem: Text {
                                     text: parent.text
@@ -1111,13 +1114,13 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Text {
                                 Layout.fillWidth: true
-                                text: "Quota 5h : " + (backend.quota5hPercent >= 0 ? backend.quota5hPercent + "%" : "—")
+                                text: backend.i18n["sidebar.quota_5h"].replace("{val}", backend.quota5hPercent >= 0 ? backend.quota5hPercent + "%" : "—")
                                 color: backend.theme.text
                                 font.pixelSize: 11
                                 font.weight: Font.Medium
                             }
                             Text {
-                                text: "Sem. " + (backend.quotaWeeklyPercent >= 0 ? backend.quotaWeeklyPercent + "%" : "—")
+                                text: backend.i18n["sidebar.quota_week"].replace("{val}", backend.quotaWeeklyPercent >= 0 ? backend.quotaWeeklyPercent + "%" : "—")
                                 color: backend.theme.textMuted
                                 font.pixelSize: 10
                             }
@@ -1182,7 +1185,7 @@ ApplicationWindow {
                         implicitWidth: 32
                         implicitHeight: 32
                         ToolTip.visible: hovered
-                        ToolTip.text: "Actualiser les conversations"
+                        ToolTip.text: backend.i18n["sidebar.refresh_tooltip"]
                         onClicked: backend.refreshConversations()
                         contentItem: Item {
                             IconGlyph { anchors.centerIn: parent; name: "refresh"; size: 15; color: backend.theme.text }
@@ -1193,7 +1196,7 @@ ApplicationWindow {
                         implicitWidth: 32
                         implicitHeight: 32
                         ToolTip.visible: hovered
-                        ToolTip.text: "Mémoire & Règles agy (Système + Projet)"
+                        ToolTip.text: backend.i18n["sidebar.memory_tooltip"]
                         onClicked: memoryDialog.open()
                         contentItem: Item {
                             IconGlyph { anchors.centerIn: parent; name: "brain"; size: 16; color: backend.theme.text }
@@ -1204,7 +1207,7 @@ ApplicationWindow {
                         implicitWidth: 32
                         implicitHeight: 32
                         ToolTip.visible: hovered
-                        ToolTip.text: "Paramètres"
+                        ToolTip.text: backend.i18n["sidebar.settings_tooltip"]
                         onClicked: settingsDialog.open()
                         contentItem: Item {
                             IconGlyph { anchors.centerIn: parent; name: "settings"; size: 16; color: backend.theme.text }
@@ -1282,7 +1285,7 @@ ApplicationWindow {
 
                         Button {
                             visible: !backend.connected
-                            text: "Reconnecter"
+                            text: backend.i18n["common.reconnect"]
                             onClicked: backend.reconnect()
                         }
 
@@ -1291,7 +1294,7 @@ ApplicationWindow {
                             implicitWidth: 30
                             implicitHeight: 30
                             ToolTip.visible: hovered
-                            ToolTip.text: "Forker cette conversation (/fork)"
+                            ToolTip.text: backend.i18n["header.fork_tooltip"]
                             onClicked: backend.forkConversation()
                             contentItem: Item {
                                 IconGlyph { anchors.centerIn: parent; name: "fork"; size: 15; color: backend.theme.text }
@@ -1302,7 +1305,7 @@ ApplicationWindow {
                             implicitWidth: 30
                             implicitHeight: 30
                             ToolTip.visible: hovered
-                            ToolTip.text: "Mode Chat (Gemini Web) & transfert de contexte"
+                            ToolTip.text: backend.i18n["header.web_tooltip"]
                             onClicked: webChatMenu.open()
                             contentItem: Item {
                                 IconGlyph { anchors.centerIn: parent; name: "globe"; size: 15; color: backend.theme.text }
@@ -1311,20 +1314,20 @@ ApplicationWindow {
                                 id: webChatMenu
                                 popupType: Popup.Window
                                 MenuItem {
-                                    text: "Ouvrir Gemini Web (fenêtre PWA)"
+                                    text: backend.i18n["header.web_open"]
                                     onTriggered: backend.openGeminiWeb()
                                 }
                                 MenuItem {
-                                    text: "Transférer cette Task → Gemini Web…"
+                                    text: backend.i18n["header.web_transfer"]
                                     onTriggered: backend.prepareTaskToWebBrief()
                                 }
                                 MenuSeparator {}
                                 MenuItem {
-                                    text: "Importer le presse-papiers Web → brouillon (Task courante)"
+                                    text: backend.i18n["header.web_import_current"]
                                     onTriggered: backend.importWebClipboardToDraft("current", false)
                                 }
                                 MenuItem {
-                                    text: "Importer le presse-papiers Web → nouvelle Task"
+                                    text: backend.i18n["header.web_import_new"]
                                     onTriggered: backend.importWebClipboardToDraft("new", false)
                                 }
                             }
@@ -1336,8 +1339,8 @@ ApplicationWindow {
                             readonly property bool isCompact: backend.settingsMap.compact_tool_steps !== false
                             ToolTip.visible: hovered
                             ToolTip.text: isCompact
-                                ? "Étapes : mode compact (progression + légende) — cliquer pour afficher toutes les étapes"
-                                : "Étapes : mode détaillé — cliquer pour masquer les étapes (progression seule)"
+                                ? backend.i18n["header.steps_compact_tooltip"]
+                                : backend.i18n["header.steps_detailed_tooltip"]
                             onClicked: backend.updateSettings({ compact_tool_steps: !isCompact })
                             contentItem: Item {
                                 IconGlyph {
@@ -1355,10 +1358,10 @@ ApplicationWindow {
                             readonly property string activeThemeMode: backend.themeMode
                             ToolTip.visible: hovered
                             ToolTip.text: activeThemeMode === "light"
-                                ? "Thème : Clair (cliquer pour changer)"
+                                ? backend.i18n["header.theme_tooltip_light"]
                                 : (activeThemeMode === "dark"
-                                    ? "Thème : Sombre (cliquer pour changer)"
-                                    : "Thème : Auto / système (cliquer pour changer)")
+                                    ? backend.i18n["header.theme_tooltip_dark"]
+                                    : backend.i18n["header.theme_tooltip_auto"])
                             onClicked: themeModeMenu.open()
                             contentItem: Item {
                                 IconGlyph {
@@ -1373,15 +1376,15 @@ ApplicationWindow {
                                 id: themeModeMenu
                                 popupType: Popup.Window
                                 MenuItem {
-                                    text: (backend.themeMode === "auto" ? "✓ " : "   ") + "Auto (système)"
+                                    text: (backend.themeMode === "auto" ? "✓ " : "   ") + backend.i18n["header.theme_auto"]
                                     onTriggered: backend.setThemeMode("auto")
                                 }
                                 MenuItem {
-                                    text: (backend.themeMode === "light" ? "✓ " : "   ") + "Clair"
+                                    text: (backend.themeMode === "light" ? "✓ " : "   ") + backend.i18n["header.theme_light"]
                                     onTriggered: backend.setThemeMode("light")
                                 }
                                 MenuItem {
-                                    text: (backend.themeMode === "dark" ? "✓ " : "   ") + "Sombre"
+                                    text: (backend.themeMode === "dark" ? "✓ " : "   ") + backend.i18n["header.theme_dark"]
                                     onTriggered: backend.setThemeMode("dark")
                                 }
                             }
@@ -1391,7 +1394,7 @@ ApplicationWindow {
                             implicitWidth: 30
                             implicitHeight: 30
                             ToolTip.visible: hovered
-                            ToolTip.text: "Basculer en fenêtre flottante"
+                            ToolTip.text: backend.i18n["header.float_tooltip"]
                             onClicked: backend.demoteMainToHud()
                             contentItem: Item {
                                 IconGlyph { anchors.centerIn: parent; name: "float"; size: 15; color: backend.theme.text }
@@ -1428,13 +1431,13 @@ ApplicationWindow {
                             font.pixelSize: 12
                             elide: Text.ElideRight
                             text: backend.appUpdateDownloading
-                                ? ("Téléchargement de Goomini " + backend.appUpdateVersion + "… " + backend.appUpdateProgress + "%")
-                                : ("Nouvelle version Goomini disponible : " + backend.appUpdateVersion)
+                                ? backend.i18n["update.downloading"].replace("{version}", backend.appUpdateVersion).replace("{pct}", backend.appUpdateProgress)
+                                : backend.i18n["update.available"].replace("{version}", backend.appUpdateVersion)
                         }
 
                         Button {
                             visible: backend.isRunningAppImage
-                            text: backend.appUpdateDownloading ? (backend.appUpdateProgress + "%") : "Mettre à jour"
+                            text: backend.appUpdateDownloading ? (backend.appUpdateProgress + "%") : backend.i18n["update.button"]
                             enabled: !backend.appUpdateDownloading
                             background: Rectangle {
                                 radius: 6
@@ -1453,7 +1456,7 @@ ApplicationWindow {
 
                         Button {
                             visible: !backend.isRunningAppImage && Boolean(backend.appUpdateHtmlUrl)
-                            text: "Voir la release"
+                            text: backend.i18n["update.view_release"]
                             onClicked: Qt.openUrlExternally(backend.appUpdateHtmlUrl)
                         }
 
@@ -1488,11 +1491,11 @@ ApplicationWindow {
                             color: backend.theme.text
                             font.pixelSize: 12
                             font.weight: Font.Medium
-                            text: "Nouvelle version de l'AppImage détectée — redémarrez pour l'appliquer."
+                            text: backend.i18n["update.ready_banner"]
                         }
 
                         Button {
-                            text: "Redémarrer"
+                            text: backend.i18n["common.restart"]
                             background: Rectangle {
                                 radius: 6
                                 color: backend.theme.success
@@ -1531,15 +1534,15 @@ ApplicationWindow {
                             color: backend.theme.text
                             font.pixelSize: 12
                             elide: Text.ElideRight
-                            text: backend.isKdeDesktop
-                                ? ("Intégration KDE incomplète (" + backend.integrationsMissing.length + " élément(s) manquant(s) : raccourcis, KRunner, Dolphin, Plasmoid)")
-                                : ("Intégration bureau incomplète (" + backend.integrationsMissing.length + " élément(s) manquant(s) : lanceur, entrées bureau, systemd)")
+                            text: (backend.isKdeDesktop
+                                ? backend.i18n["install.banner_kde"]
+                                : backend.i18n["install.banner_generic"]).replace("{count}", backend.integrationsMissing.length)
                         }
 
                         Button {
                             text: backend.integrationsInstalling
-                                ? "Installation…"
-                                : (backend.isKdeDesktop ? "Installer l'intégration KDE" : "Installer l'intégration")
+                                ? backend.i18n["common.installing"]
+                                : (backend.isKdeDesktop ? backend.i18n["install.button_kde"] : backend.i18n["install.button_generic"])
                             enabled: !backend.integrationsInstalling
                             ToolTip.visible: hovered
                             ToolTip.text: "Éléments manquants : " + backend.integrationsMissing.join(", ")
@@ -1585,11 +1588,11 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
                             text: (backend.isKdeDesktop
-                                ? "Gemini intégré nativement à KDE Plasma 6 via agy-cli (ACP)."
+                                ? backend.i18n["welcome.subtitle_kde"]
                                 : (backend.desktopEnvironment === "gnome"
-                                    ? "Gemini intégré à GNOME via agy-cli (ACP)."
-                                    : "Gemini intégré à votre bureau Linux via agy-cli (ACP)."))
-                                + "\nGlissez-déposez des fichiers ici ou choisissez une action rapide."
+                                    ? backend.i18n["welcome.subtitle_gnome"]
+                                    : backend.i18n["welcome.subtitle_linux"]))
+                                + "\n" + backend.i18n["welcome.drop_hint"]
                             color: backend.theme.textMuted
                             font.pixelSize: 13
                             wrapMode: Text.Wrap
@@ -1603,10 +1606,10 @@ ApplicationWindow {
 
                             Repeater {
                                 model: [
-                                    { icon: "camera", label: "Capturer l'écran", action: "shot" },
-                                    { icon: "clipboard", label: "Analyser le presse-papiers", action: "clip" },
-                                    { icon: "mic", label: "Dictée vocale", action: "mic" },
-                                    { icon: "folder", label: "Ouvrir un projet", action: "dir" }
+                                    { icon: "camera", label: backend.i18n["welcome.action_shot"], action: "shot" },
+                                    { icon: "clipboard", label: backend.i18n["welcome.action_clip"], action: "clip" },
+                                    { icon: "mic", label: backend.i18n["welcome.action_mic"], action: "mic" },
+                                    { icon: "folder", label: backend.i18n["welcome.action_dir"], action: "dir" }
                                 ]
                                 Rectangle {
                                     Layout.fillWidth: true
@@ -1683,7 +1686,7 @@ ApplicationWindow {
                             border.width: 2
                             Text {
                                 anchors.centerIn: parent
-                                text: "Déposez vos fichiers pour les joindre à Gemini"
+                                text: backend.i18n["welcome.drop_overlay"]
                                 color: backend.theme.accent
                                 font.pixelSize: 15
                                 font.weight: Font.DemiBold
@@ -1781,13 +1784,13 @@ ApplicationWindow {
                                 Rectangle { width: 8; height: 8; radius: 4; color: backend.theme.danger }
                                 Text {
                                     Layout.fillWidth: true
-                                    text: "Enregistrement vocal… " + win.formatDuration(backend.recordingSeconds)
+                                    text: backend.i18n["composer.recording"].replace("{duration}", win.formatDuration(backend.recordingSeconds))
                                     color: backend.theme.text
                                     font.pixelSize: 12
                                     font.weight: Font.Medium
                                 }
-                                Button { text: "Annuler"; onClicked: backend.cancelVoiceRecording() }
-                                Button { text: "Joindre"; onClicked: backend.toggleVoiceRecording("main") }
+                                Button { text: backend.i18n["common.cancel"]; onClicked: backend.cancelVoiceRecording() }
+                                Button { text: backend.i18n["composer.attach_voice"]; onClicked: backend.toggleVoiceRecording("main") }
                             }
                         }
 
@@ -1814,7 +1817,7 @@ ApplicationWindow {
                                     spacing: 6
                                     Text {
                                         Layout.fillWidth: true
-                                        text: "File d'attente (" + backend.queuedCount + ") — envoyé dès la fin du tour"
+                                        text: backend.i18n["composer.queue_title"].replace("{count}", backend.queuedCount)
                                         color: backend.theme.accent
                                         font.pixelSize: 10
                                         font.weight: Font.DemiBold
@@ -1862,9 +1865,9 @@ ApplicationWindow {
 
                                             Button {
                                                 implicitHeight: 24
-                                                text: "Pousser"
+                                                text: backend.i18n["common.push"]
                                                 ToolTip.visible: hovered
-                                                ToolTip.text: "Pousser immédiatement dans le tour en cours"
+                                                ToolTip.text: backend.i18n["composer.push_tooltip"]
                                                 onClicked: backend.pushQueuedNow(modelData.id)
                                                 background: Rectangle {
                                                     radius: 5
@@ -1887,7 +1890,7 @@ ApplicationWindow {
                                                 implicitHeight: 22
                                                 text: "✎"
                                                 ToolTip.visible: hovered
-                                                ToolTip.text: "Remettre dans la zone de saisie"
+                                                ToolTip.text: backend.i18n["composer.edit_queued_tooltip"]
                                                 onClicked: {
                                                     var restored = backend.popQueuedToEditor(modelData.id)
                                                     if (restored) {
@@ -1911,7 +1914,7 @@ ApplicationWindow {
                                                 implicitHeight: 22
                                                 text: "×"
                                                 ToolTip.visible: hovered
-                                                ToolTip.text: "Retirer de la file"
+                                                ToolTip.text: backend.i18n["composer.remove_queued_tooltip"]
                                                 onClicked: backend.removeQueuedMessage(modelData.id)
                                                 contentItem: Text {
                                                     text: parent.text
@@ -1936,8 +1939,8 @@ ApplicationWindow {
                             TextArea {
                                 id: promptInput
                                 placeholderText: backend.busy
-                                    ? "Réponse en cours… Entrée : mettre en file · Ctrl+Entrée : pousser immédiatement"
-                                    : "Écrivez à Gemini… (Entrée pour envoyer, Maj+Entrée pour une ligne)"
+                                    ? backend.i18n["composer.placeholder_busy"]
+                                    : backend.i18n["composer.placeholder"]
                                 placeholderTextColor: backend.theme.textMuted
                                 color: backend.theme.text
                                 wrapMode: TextEdit.Wrap
@@ -1974,7 +1977,7 @@ ApplicationWindow {
                                 implicitWidth: 34
                                 implicitHeight: 32
                                 ToolTip.visible: hovered
-                                ToolTip.text: "Joindre un fichier"
+                                ToolTip.text: backend.i18n["common.attach_file"]
                                 onClicked: fileDialog.open()
                                 contentItem: Item {
                                     IconGlyph { anchors.centerIn: parent; name: "attach"; size: 17; color: backend.theme.text }
@@ -1984,23 +1987,23 @@ ApplicationWindow {
                                 implicitWidth: 34
                                 implicitHeight: 32
                                 ToolTip.visible: hovered
-                                ToolTip.text: "Capture d'écran (Spectacle)"
+                                ToolTip.text: backend.i18n["common.screenshot"]
                                 onClicked: shotMenu.open()
                                 contentItem: Item {
                                     IconGlyph { anchors.centerIn: parent; name: "camera"; size: 17; color: backend.theme.text }
                                 }
                                 Menu {
                                     id: shotMenu
-                                    MenuItem { text: "Région"; onTriggered: backend.captureScreenshot("region", "main") }
-                                    MenuItem { text: "Fenêtre active"; onTriggered: backend.captureScreenshot("active", "main") }
-                                    MenuItem { text: "Plein écran"; onTriggered: backend.captureScreenshot("full", "main") }
+                                    MenuItem { text: backend.i18n["composer.shot_region"]; onTriggered: backend.captureScreenshot("region", "main") }
+                                    MenuItem { text: backend.i18n["composer.shot_active"]; onTriggered: backend.captureScreenshot("active", "main") }
+                                    MenuItem { text: backend.i18n["composer.shot_full"]; onTriggered: backend.captureScreenshot("full", "main") }
                                 }
                             }
                             ToolButton {
                                 implicitWidth: 34
                                 implicitHeight: 32
                                 ToolTip.visible: hovered
-                                ToolTip.text: "Joindre le presse-papiers Wayland"
+                                ToolTip.text: backend.i18n["composer.clip_tooltip"]
                                 onClicked: backend.attachClipboard("main")
                                 contentItem: Item {
                                     IconGlyph { anchors.centerIn: parent; name: "clipboard"; size: 17; color: backend.theme.text }
@@ -2011,7 +2014,7 @@ ApplicationWindow {
                                 implicitHeight: 32
                                 readonly property bool recActive: backend.isRecording && backend.recordingTarget === "main"
                                 ToolTip.visible: hovered
-                                ToolTip.text: "Dictée vocale (PipeWire)"
+                                ToolTip.text: backend.i18n["composer.voice_tooltip"]
                                 onClicked: backend.toggleVoiceRecording("main")
                                 contentItem: Item {
                                     IconGlyph {
@@ -2035,8 +2038,8 @@ ApplicationWindow {
                                 iconName: "spark"
                                 options: backend.modelOptions
                                 currentValue: backend.currentModel
-                                placeholder: "Modèle"
-                                tooltipText: "Modèle actif"
+                                placeholder: backend.i18n["composer.model_placeholder"]
+                                tooltipText: backend.i18n["composer.model_tooltip"]
                                 maxLabelWidth: 136
                                 onOptionSelected: (val) => backend.setModel(val)
                             }
@@ -2045,8 +2048,8 @@ ApplicationWindow {
                                 iconName: "brain"
                                 options: backend.effortOptions
                                 currentValue: backend.currentEffort
-                                placeholder: "Réflexion"
-                                tooltipText: "Niveau de réflexion"
+                                placeholder: backend.i18n["composer.effort_placeholder"]
+                                tooltipText: backend.i18n["composer.effort_tooltip"]
                                 maxLabelWidth: 74
                                 onOptionSelected: (val) => backend.setEffort(val)
                             }
@@ -2055,8 +2058,8 @@ ApplicationWindow {
                                 iconName: "shield"
                                 options: backend.modeOptions
                                 currentValue: backend.currentMode
-                                placeholder: "Auto"
-                                tooltipText: "Mode de permission"
+                                placeholder: backend.i18n["composer.mode_placeholder"]
+                                tooltipText: backend.i18n["composer.mode_tooltip"]
                                 accentHighlight: backend.currentMode !== "default"
                                 maxLabelWidth: 96
                                 onOptionSelected: (val) => backend.setMode(val)
@@ -2066,7 +2069,7 @@ ApplicationWindow {
 
                             Button {
                                 visible: backend.busy
-                                text: "Arrêter"
+                                text: backend.i18n["common.stop"]
                                 onClicked: backend.cancelPrompt()
                                 background: Rectangle {
                                     radius: 8
@@ -2084,10 +2087,10 @@ ApplicationWindow {
 
                             Button {
                                 visible: backend.busy && (promptInput.text.trim().length > 0 || backend.attachments.length > 0)
-                                text: "Pousser"
+                                text: backend.i18n["common.push"]
                                 enabled: backend.connected
                                 ToolTip.visible: hovered
-                                ToolTip.text: "Pousser immédiatement dans le tour en cours (Ctrl+Entrée)"
+                                ToolTip.text: backend.i18n["composer.push_tooltip"]
                                 onClicked: win.sendCurrentPromptImmediate()
                                 background: Rectangle {
                                     radius: 8
@@ -2107,10 +2110,10 @@ ApplicationWindow {
 
                             Button {
                                 visible: backend.busy
-                                text: "En file"
+                                text: backend.i18n["common.queue"]
                                 enabled: backend.connected && (promptInput.text.trim().length > 0 || backend.attachments.length > 0)
                                 ToolTip.visible: hovered
-                                ToolTip.text: "Ajouter à la file d'attente (Entrée)"
+                                ToolTip.text: backend.i18n["composer.queue_tooltip"]
                                 onClicked: win.sendCurrentPrompt()
                                 background: Rectangle {
                                     radius: 8
@@ -2129,7 +2132,7 @@ ApplicationWindow {
 
                             Button {
                                 visible: !backend.busy
-                                text: "Envoyer"
+                                text: backend.i18n["common.send"]
                                 enabled: backend.connected
                                 onClicked: win.sendCurrentPrompt()
                                 background: Rectangle {

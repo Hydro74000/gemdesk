@@ -31,10 +31,10 @@ Rectangle {
     }
 
     function statusLabel(status) {
-        if (status === "completed") return "OK"
-        if (status === "failed" || status === "error") return "Erreur"
-        if (status === "in_progress") return "En cours…"
-        return "En attente"
+        if (status === "completed") return backend.i18n["common.ok"]
+        if (status === "failed" || status === "error") return backend.i18n["common.error"]
+        if (status === "in_progress") return backend.i18n["common.in_progress"]
+        return backend.i18n["common.pending"]
     }
 
     ColumnLayout {
@@ -56,7 +56,7 @@ Rectangle {
 
             Text {
                 Layout.fillWidth: true
-                text: root.tc.title || "Outil"
+                text: root.tc.title || backend.i18n["common.tool"]
                 color: backend.theme.text
                 font.pixelSize: 12
                 font.weight: Font.Medium

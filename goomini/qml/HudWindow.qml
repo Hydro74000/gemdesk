@@ -145,7 +145,7 @@ Window {
                         implicitWidth: 26
                         implicitHeight: 26
                         ToolTip.visible: hovered
-                        ToolTip.text: "Forker cette conversation (/fork)"
+                        ToolTip.text: backend.i18n["header.fork_tooltip"]
                         onClicked: backend.forkConversation()
                         contentItem: Item {
                             IconGlyph { anchors.centerIn: parent; name: "fork"; size: 13; color: backend.theme.text }
@@ -155,7 +155,7 @@ Window {
                         implicitWidth: 26
                         implicitHeight: 26
                         ToolTip.visible: hovered
-                        ToolTip.text: "Gemini Web (Chat) & transfert de contexte"
+                        ToolTip.text: backend.i18n["header.web_tooltip"]
                         onClicked: hudWebMenu.open()
                         contentItem: Item {
                             IconGlyph { anchors.centerIn: parent; name: "globe"; size: 14; color: backend.theme.text }
@@ -164,20 +164,20 @@ Window {
                             id: hudWebMenu
                             popupType: Popup.Window
                             MenuItem {
-                                text: "Ouvrir Gemini Web (fenêtre PWA)"
+                                text: backend.i18n["header.web_open"]
                                 onTriggered: backend.openGeminiWeb()
                             }
                             MenuItem {
-                                text: "Transférer cette Task → Gemini Web…"
+                                text: backend.i18n["header.web_transfer"]
                                 onTriggered: backend.prepareTaskToWebBrief()
                             }
                             MenuSeparator {}
                             MenuItem {
-                                text: "Importer presse-papiers Web → brouillon"
+                                text: backend.i18n["hud.web_import_current"]
                                 onTriggered: backend.importWebClipboardToDraft("current", true)
                             }
                             MenuItem {
-                                text: "Importer presse-papiers Web → nouvelle Task"
+                                text: backend.i18n["hud.web_import_new"]
                                 onTriggered: backend.importWebClipboardToDraft("new", true)
                             }
                         }
@@ -187,7 +187,7 @@ Window {
                         implicitHeight: 26
                         text: "+"
                         ToolTip.visible: hovered
-                        ToolTip.text: "Nouvelle conversation (Ctrl+N)"
+                        ToolTip.text: backend.i18n["hud.new_tooltip"]
                         onClicked: backend.openHudNewConversation()
                     }
                     ToolButton {
@@ -195,7 +195,7 @@ Window {
                         implicitHeight: 26
                         text: "⤡"
                         ToolTip.visible: hovered
-                        ToolTip.text: "Réduire en barre rapide"
+                        ToolTip.text: backend.i18n["hud.collapse_tooltip"]
                         onClicked: {
                             hud.expandedWidth = hud.width
                             hud.expandedHeight = hud.height
@@ -208,7 +208,7 @@ Window {
                         implicitHeight: 26
                         text: "↗"
                         ToolTip.visible: hovered
-                        ToolTip.text: "Basculer en fenêtre complète (Ctrl+Shift+M)"
+                        ToolTip.text: backend.i18n["hud.promote_tooltip"]
                         onClicked: backend.promoteHudToMain()
                     }
                     ToolButton {
@@ -216,7 +216,7 @@ Window {
                         implicitHeight: 26
                         text: "×"
                         ToolTip.visible: hovered
-                        ToolTip.text: "Masquer (Échap)"
+                        ToolTip.text: backend.i18n["hud.hide_tooltip"]
                         onClicked: hud.hide()
                     }
                 }
@@ -236,7 +236,7 @@ Window {
                 Text {
                     anchors.centerIn: parent
                     visible: hudMessagesView.count === 0
-                    text: "Nouvelle discussion flottante — écrivez ci-dessous"
+                    text: backend.i18n["hud.empty"]
                     color: backend.theme.textMuted
                     font.pixelSize: 12
                 }
@@ -327,14 +327,16 @@ Window {
                             spacing: 6
                             Text {
                                 Layout.fillWidth: true
-                                text: "En file #" + (index + 1) + " : " + (modelData.text || "(Pièce jointe)")
+                                text: backend.i18n["hud.queue_item"]
+                                    .replace("{idx}", index + 1)
+                                    .replace("{text}", modelData.text || ("(" + backend.i18n["common.attachment"] + ")"))
                                 color: backend.theme.text
                                 font.pixelSize: 11
                                 elide: Text.ElideRight
                             }
                             Button {
                                 implicitHeight: 22
-                                text: "Pousser"
+                                text: backend.i18n["common.push"]
                                 onClicked: backend.pushQueuedNow(modelData.id)
                             }
                             ToolButton {
@@ -356,14 +358,14 @@ Window {
                 Text {
                     Layout.fillWidth: true
                     text: (backend.isRecording && backend.recordingTarget === "hud")
-                          ? ("Enregistrement vocal… " + backend.recordingSeconds + "s (cliquez ⏹ pour joindre)")
+                          ? backend.i18n["hud.recording"].replace("{sec}", backend.recordingSeconds)
                           : (backend.hudStatus || backend.statusText)
                     color: (backend.isRecording && backend.recordingTarget === "hud") ? backend.theme.danger : backend.theme.textMuted
                     font.pixelSize: 11
                 }
                 Button {
                     visible: backend.busy || backend.hudBusy
-                    text: "Arrêter"
+                    text: backend.i18n["common.stop"]
                     onClicked: backend.cancelPrompt()
                 }
             }
@@ -398,8 +400,8 @@ Window {
                     id: hudInput
                     Layout.fillWidth: true
                     placeholderText: backend.hudExpanded
-                        ? "Continuer la discussion… (Entrée pour envoyer)"
-                        : "Demander à Gemini… (Entrée pour envoyer, Échap pour masquer)"
+                        ? backend.i18n["hud.placeholder_expanded"]
+                        : backend.i18n["hud.placeholder"]
                     placeholderTextColor: backend.theme.textMuted
                     color: backend.theme.text
                     font.pixelSize: 14
@@ -416,7 +418,7 @@ Window {
                     implicitWidth: 32
                     implicitHeight: 30
                     ToolTip.visible: hovered
-                    ToolTip.text: "Capture région"
+                    ToolTip.text: backend.i18n["composer.shot_region"]
                     onClicked: backend.captureScreenshot("region", "hud")
                     contentItem: Item {
                         IconGlyph { anchors.centerIn: parent; name: "camera"; size: 16; color: backend.theme.text }
@@ -426,7 +428,7 @@ Window {
                     implicitWidth: 32
                     implicitHeight: 30
                     ToolTip.visible: hovered
-                    ToolTip.text: "Joindre presse-papiers"
+                    ToolTip.text: backend.i18n["common.clipboard"]
                     onClicked: backend.attachClipboard("hud")
                     contentItem: Item {
                         IconGlyph { anchors.centerIn: parent; name: "clipboard"; size: 16; color: backend.theme.text }
@@ -437,7 +439,7 @@ Window {
                     implicitHeight: 30
                     readonly property bool recActive: backend.isRecording && backend.recordingTarget === "hud"
                     ToolTip.visible: hovered
-                    ToolTip.text: "Dictée vocale"
+                    ToolTip.text: backend.i18n["common.voice"]
                     onClicked: backend.toggleVoiceRecording("hud")
                     contentItem: Item {
                         IconGlyph {
@@ -453,7 +455,7 @@ Window {
                     implicitWidth: 30
                     implicitHeight: 30
                     ToolTip.visible: hovered
-                    ToolTip.text: "Ouvrir Gemini Web (Chat)"
+                    ToolTip.text: backend.i18n["header.web_open"]
                     onClicked: backend.openGeminiWeb()
                     contentItem: Item {
                         IconGlyph { anchors.centerIn: parent; name: "globe"; size: 15; color: backend.theme.text }
@@ -464,7 +466,7 @@ Window {
                     implicitWidth: 30
                     implicitHeight: 30
                     ToolTip.visible: hovered
-                    ToolTip.text: "Nouvelle conversation"
+                    ToolTip.text: backend.i18n["common.new_conversation"]
                     onClicked: backend.openHudNewConversation()
                     contentItem: Item {
                         IconGlyph { anchors.centerIn: parent; name: "plus"; size: 16; color: backend.theme.text }
@@ -475,7 +477,7 @@ Window {
                     implicitWidth: 30
                     implicitHeight: 30
                     ToolTip.visible: hovered
-                    ToolTip.text: "Ouvrir en discussion flottante complète"
+                    ToolTip.text: backend.i18n["hud.expand_tooltip"]
                     onClicked: backend.setHudExpanded(true)
                     contentItem: Item {
                         IconGlyph { anchors.centerIn: parent; name: "maximize"; size: 15; color: backend.theme.text }
@@ -486,7 +488,7 @@ Window {
                     implicitWidth: 30
                     implicitHeight: 30
                     ToolTip.visible: hovered
-                    ToolTip.text: "Basculer en fenêtre complète"
+                    ToolTip.text: backend.i18n["header.float_tooltip"]
                     onClicked: backend.promoteHudToMain()
                     contentItem: Item {
                         IconGlyph { anchors.centerIn: parent; name: "float"; size: 15; color: backend.theme.accent }
@@ -503,8 +505,8 @@ Window {
                     iconName: "spark"
                     options: backend.modelOptions
                     currentValue: backend.currentModel
-                    placeholder: "Modèle"
-                    tooltipText: "Modèle actif"
+                    placeholder: backend.i18n["composer.model_placeholder"]
+                    tooltipText: backend.i18n["composer.model_tooltip"]
                     maxLabelWidth: 130
                     onOptionSelected: (val) => backend.setModel(val)
                 }
@@ -513,8 +515,8 @@ Window {
                     iconName: "brain"
                     options: backend.effortOptions
                     currentValue: backend.currentEffort
-                    placeholder: "Réflexion"
-                    tooltipText: "Niveau de réflexion"
+                    placeholder: backend.i18n["composer.effort_placeholder"]
+                    tooltipText: backend.i18n["composer.effort_tooltip"]
                     maxLabelWidth: 70
                     onOptionSelected: (val) => backend.setEffort(val)
                 }
@@ -523,8 +525,8 @@ Window {
                     iconName: "shield"
                     options: backend.modeOptions
                     currentValue: backend.currentMode
-                    placeholder: "Auto"
-                    tooltipText: "Mode de permission"
+                    placeholder: backend.i18n["composer.mode_placeholder"]
+                    tooltipText: backend.i18n["composer.mode_tooltip"]
                     accentHighlight: backend.currentMode !== "default"
                     maxLabelWidth: 92
                     onOptionSelected: (val) => backend.setMode(val)

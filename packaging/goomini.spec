@@ -8,6 +8,7 @@ ROOT = Path(SPECPATH).resolve().parent
 
 datas = [
     (str(ROOT / "goomini" / "qml"), "goomini/qml"),
+    (str(ROOT / "goomini" / "i18n"), "goomini/i18n"),
     (str(ROOT / "integrations"), "integrations"),
     (str(ROOT / "scripts"), "scripts"),
 ]

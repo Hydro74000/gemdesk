@@ -42,6 +42,7 @@ from .desktop_helpers import (
     read_clipboard_image,
 )
 from .installer import check_integrations_status, install_integrations
+from .i18n import I18n
 from .markdown_fmt import markdown_to_qt_html
 from .memory import (
     allowed_memory_roots,
@@ -119,6 +120,7 @@ class GoominiController(QObject):
     hudStateChanged = Signal()
     settingsChanged = Signal()
     themeChanged = Signal()
+    languageChanged = Signal()
     requestShowMain = Signal()
     requestHideMain = Signal()
     requestShowHud = Signal()
@@ -145,6 +147,7 @@ class GoominiController(QObject):
         super().__init__(parent)
         self._settings = settings or load_settings()
         self._desktop_env = detect_desktop_environment()
+        self._i18n = I18n(self._settings.language)
         self._palette = load_kde_palette(theme_mode=self._settings.theme_mode)
         self._agy_version = ""
         self._agy_updating = False
@@ -586,6 +589,37 @@ class GoominiController(QObject):
     @Property("QVariantMap", notify=settingsChanged)
     def settingsMap(self) -> dict[str, Any]:
         return self._settings.to_dict()
+
+    @Property(str, notify=languageChanged)
+    def language(self) -> str:
+        return self._i18n.configured_language
+
+    @Property(str, notify=languageChanged)
+    def effectiveLanguage(self) -> str:
+        return self._i18n.effective_language
+
+    @Property("QVariantList", notify=languageChanged)
+    def languageOptions(self) -> list[dict[str, str]]:
+        return self._i18n.language_options()
+
+    @Property("QVariantMap", notify=languageChanged)
+    def i18n(self) -> dict[str, str]:
+        return self._i18n.catalog_map()
+
+    @Slot(str)
+    def setLanguage(self, code: str) -> None:
+        changed = self._i18n.set_language(code)
+        new_cfg = self._i18n.configured_language
+        if self._settings.language != new_cfg:
+            self._settings.language = new_cfg
+            save_settings(self._settings)
+            self.settingsChanged.emit()
+        if changed:
+            self.languageChanged.emit()
+
+    @Slot(str, result=str)
+    def trKey(self, key: str) -> str:
+        return self._i18n.tr(key)
 
     @Property(str, notify=settingsChanged)
     def themeMode(self) -> str:
@@ -1908,8 +1942,8 @@ class GoominiController(QObject):
 
         if self._settings.notifications and self._settings.notify_on_finish and (not self._main_window_active or not is_current) and not was_hud:
             notify(
-                "Goomini — Réponse prête",
-                error or preview or "La tâche est terminée.",
+                self._i18n.tr("notify.response_ready"),
+                error or preview or self._i18n.tr("notify.task_done"),
                 urgency="normal",
                 on_click=lambda sid=session_id: self._open_from_notification(sid),
             )
@@ -1952,7 +1986,7 @@ class GoominiController(QObject):
         self._set_status("En attente d'autorisation…")
         if self._settings.notifications and self._settings.notify_on_permission:
             notify(
-                "Goomini — Autorisation requise",
+                self._i18n.tr("notify.permission_required"),
                 entry["title"],
                 urgency="critical",
                 timeout_ms=10000,
@@ -2605,8 +2639,8 @@ class GoominiController(QObject):
             self.appUpdateChanged.emit()
             if self._settings.notifications:
                 notify(
-                    "Goomini mis à jour",
-                    "Une nouvelle version de l'AppImage a été détectée. Cliquez sur Redémarrer pour l'appliquer.",
+                    self._i18n.tr("notify.updated"),
+                    self._i18n.tr("notify.updated_appimage"),
                     on_click=lambda: self._open_from_notification(),
                 )
 
@@ -2678,8 +2712,8 @@ class GoominiController(QObject):
         self.appUpdateChanged.emit()
         if self._settings.notifications:
             notify(
-                "Goomini — Mise à jour disponible",
-                f"Version {rel.version} ({rel.channel}) prête à installer.",
+                self._i18n.tr("notify.update_available"),
+                self._i18n.tr("notify.update_ready_msg", version=rel.version, channel=rel.channel),
                 on_click=lambda: self._open_from_notification(),
             )
 
@@ -2719,7 +2753,7 @@ class GoominiController(QObject):
             self._appimage_timer.stop()
             self.errorToast.emit("Mise à jour installée", "Cliquez sur Redémarrer pour appliquer la nouvelle version.")
             if self._settings.notifications:
-                notify("Goomini mis à jour", msg, on_click=lambda: self._open_from_notification())
+                notify(self._i18n.tr("notify.updated"), msg, on_click=lambda: self._open_from_notification())
         else:
             self.errorToast.emit("Mise à jour échouée", msg)
         self.appUpdateChanged.emit()
@@ -2756,6 +2790,7 @@ class GoominiController(QObject):
         data.update(patch)
         old_sandbox = self._settings.sandbox
         old_theme_mode = self._settings.theme_mode
+        old_lang = self._settings.language
         self._settings = Settings.from_dict(data)
         save_settings(self._settings)
         self._usage_timer.setInterval(max(30, self._settings.usage_refresh_seconds) * 1000)
@@ -2764,6 +2799,9 @@ class GoominiController(QObject):
                 self._remote_update_timer.start()
         else:
             self._remote_update_timer.stop()
+        if self._settings.language != old_lang:
+            if self._i18n.set_language(self._settings.language):
+                self.languageChanged.emit()
         if self._settings.theme_mode != old_theme_mode:
             self.reloadTheme()
         self.settingsChanged.emit()

@@ -61,68 +61,81 @@ class GoominiTray:
         menu.addAction(self._account_action)
         menu.addSeparator()
 
-        act_show = QAction("Ouvrir Goomini", menu)
+        act_show = QAction("", menu)
         act_show.triggered.connect(self._on_show)
         menu.addAction(act_show)
+        self._act_show = act_show
 
-        act_hud = QAction("Barre rapide (HUD)", menu)
+        act_hud = QAction("", menu)
         act_hud.triggered.connect(self._on_toggle_hud)
         menu.addAction(act_hud)
+        self._act_hud = act_hud
 
-        act_hud_new = QAction("Nouvelle discussion rapide (HUD)", menu)
+        act_hud_new = QAction("", menu)
         act_hud_new.triggered.connect(self._controller.openHudNewConversation)
         menu.addAction(act_hud_new)
+        self._act_hud_new = act_hud_new
 
-        act_new = QAction("Nouvelle conversation", menu)
+        act_new = QAction("", menu)
         act_new.triggered.connect(lambda: (self._on_show(), self._controller.newConversation()))
         menu.addAction(act_new)
+        self._act_new = act_new
 
         menu.addSeparator()
 
-        act_shot = QAction("Capture d'écran → Goomini", menu)
+        act_shot = QAction("", menu)
         act_shot.triggered.connect(lambda: self._controller.captureScreenshot("region", "main"))
         menu.addAction(act_shot)
+        self._act_shot = act_shot
 
-        act_clip = QAction("Presse-papiers → Goomini", menu)
+        act_clip = QAction("", menu)
         act_clip.triggered.connect(lambda: (self._on_show(), self._controller.attachClipboard("main")))
         menu.addAction(act_clip)
+        self._act_clip = act_clip
 
-        act_usage = QAction("Actualiser le quota", menu)
+        act_usage = QAction("", menu)
         act_usage.triggered.connect(self._controller.refreshUsage)
         menu.addAction(act_usage)
+        self._act_usage = act_usage
 
-        act_update = QAction("Mettre à jour agy-cli", menu)
+        act_update = QAction("", menu)
         act_update.triggered.connect(self._controller.updateAgy)
         menu.addAction(act_update)
+        self._act_update = act_update
 
-        act_check_app = QAction("Vérifier les MAJ Goomini", menu)
+        act_check_app = QAction("", menu)
         act_check_app.triggered.connect(lambda: self._controller.checkForUpdates(True))
         menu.addAction(act_check_app)
+        self._act_check_app = act_check_app
 
-        self._dl_update_action = QAction("Télécharger la MAJ", menu)
+        self._dl_update_action = QAction("", menu)
         self._dl_update_action.setVisible(False)
         self._dl_update_action.triggered.connect(self._controller.downloadAndInstallUpdate)
         menu.addAction(self._dl_update_action)
 
-        account_menu = menu.addMenu("Compte Google")
-        act_switch = QAction("Changer de compte…", account_menu)
+        account_menu = menu.addMenu("")
+        self._account_menu = account_menu
+        act_switch = QAction("", account_menu)
         act_switch.triggered.connect(self._controller.switchAccount)
         account_menu.addAction(act_switch)
+        self._act_switch = act_switch
 
-        act_logout = QAction("Se déconnecter", account_menu)
+        act_logout = QAction("", account_menu)
         act_logout.triggered.connect(self._controller.logoutAccount)
         account_menu.addAction(act_logout)
+        self._act_logout = act_logout
 
         menu.addSeparator()
 
-        self._restart_action = QAction("↻ Redémarrer (MAJ prête)", menu)
+        self._restart_action = QAction("", menu)
         self._restart_action.setVisible(False)
         self._restart_action.triggered.connect(self._controller.restartForUpdate)
         menu.addAction(self._restart_action)
 
-        act_quit = QAction("Quitter", menu)
+        act_quit = QAction("", menu)
         act_quit.triggered.connect(self._on_quit)
         menu.addAction(act_quit)
+        self._act_quit = act_quit
 
         self._tray.setContextMenu(menu)
         self._tray.activated.connect(self._on_activated)
@@ -134,7 +147,29 @@ class GoominiTray:
         controller.usageChanged.connect(self._sync_quota)
         controller.accountChanged.connect(self._sync_account)
         controller.appUpdateChanged.connect(self._sync_update)
+        controller.languageChanged.connect(self._sync_language)
+        self._sync_language()
         self._sync_status()
+        self._sync_quota()
+        self._sync_account()
+        self._sync_update()
+
+    def _sync_language(self) -> None:
+        tr = self._controller._i18n.tr
+        self._act_show.setText(tr("tray.open"))
+        self._act_hud.setText(tr("tray.hud"))
+        self._act_hud_new.setText(tr("tray.hud_new"))
+        self._act_new.setText(tr("tray.new_conv"))
+        self._act_shot.setText(tr("tray.shot"))
+        self._act_clip.setText(tr("tray.clip"))
+        self._act_usage.setText(tr("tray.refresh_usage"))
+        self._act_update.setText(tr("tray.update_agy"))
+        self._act_check_app.setText(tr("tray.check_updates"))
+        self._account_menu.setTitle(tr("tray.account_menu"))
+        self._act_switch.setText(tr("tray.switch_account"))
+        self._act_logout.setText(tr("tray.logout"))
+        self._restart_action.setText(tr("tray.restart_update"))
+        self._act_quit.setText(tr("tray.quit"))
         self._sync_quota()
         self._sync_account()
         self._sync_update()
@@ -167,28 +202,31 @@ class GoominiTray:
         self._tray.setToolTip(f"Goomini — {c.statusText}")
 
     def _sync_quota(self) -> None:
+        tr = self._controller._i18n.tr
         p5 = self._controller.quota5hPercent
         pw = self._controller.quotaWeeklyPercent
         if p5 >= 0:
-            self._quota_action.setText(f"Quota Gemini : {p5}% (5h) · {pw}% (sem.)")
-            self._tray.setToolTip(f"Goomini — {self._controller.statusText}\nQuota 5h : {p5}% | Semaine : {pw}%")
+            self._quota_action.setText(tr("tray.quota_label", p5=p5, pw=pw))
+            self._tray.setToolTip(f"Goomini — {self._controller.statusText}\n{tr('tray.quota_label', p5=p5, pw=pw)}")
         else:
-            self._quota_action.setText("Quota : —")
+            self._quota_action.setText(tr("tray.quota_empty"))
 
     def _sync_account(self) -> None:
         c = self._controller
+        tr = c._i18n.tr
         if c.accountSwitching:
-            self._account_action.setText("Compte : changement en cours…")
+            self._account_action.setText(tr("tray.account_switching"))
         elif c.accountEmail:
-            self._account_action.setText(f"Compte : {c.accountEmail}")
+            self._account_action.setText(tr("settings.account_email", email=c.accountEmail))
         elif c.accountSignedIn:
-            self._account_action.setText("Compte : connecté")
+            self._account_action.setText(tr("settings.account_connected"))
         else:
-            self._account_action.setText("Compte : non connecté")
+            self._account_action.setText(tr("settings.account_disconnected"))
 
     def _sync_update(self) -> None:
         c = self._controller
+        tr = c._i18n.tr
         self._restart_action.setVisible(bool(c.appUpdateReady))
         self._dl_update_action.setVisible(bool(c.appUpdateAvailable and not c.appUpdateReady and not c.appUpdateDownloading and c.isRunningAppImage))
         if c.appUpdateVersion:
-            self._dl_update_action.setText(f"⬇ Mettre à jour Goomini ({c.appUpdateVersion})")
+            self._dl_update_action.setText(tr("tray.download_update", version=c.appUpdateVersion))
