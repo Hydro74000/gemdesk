@@ -13,6 +13,7 @@ Item {
     required property var toolCalls
     required property var planSteps
     required property var questions
+    required property bool questionsAnswered
     required property var attachments
     required property string timestamp
     required property bool streaming
@@ -463,6 +464,7 @@ Item {
                 visible: !root.isUser && root.questions && root.questions.length > 0
                 messageRow: root.index
                 questions: root.questions || []
+                submitted: root.questionsAnswered
             }
 
             // Message body (selectable Markdown HTML for assistant, plain selectable text for user)

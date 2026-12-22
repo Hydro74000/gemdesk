@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .config import detect_desktop_environment, project_root, xdg_config_home, xdg_data_home
+from .config import clean_subprocess_env, detect_desktop_environment, project_root, xdg_config_home, xdg_data_home
 
 
 def _bin_dir() -> Path:
@@ -183,6 +183,7 @@ def install_integrations(
         shutil.copy2(integ / "systemd" / "goomini.service", cfg / "systemd" / "user" / "goomini.service")
 
         # 7. Plasmoid (use kpackagetool6 if available, else copy directly)
+        env = clean_subprocess_env()
         plasmoid_src = integ / "plasmoid" / "org.goomini.quota"
         plasmoid_installed = False
         if run_system_tools and shutil.which("kpackagetool6"):
@@ -191,6 +192,7 @@ def install_integrations(
                 capture_output=True,
                 text=True,
                 check=False,
+                env=env,
             )
             flag = "-u" if check.returncode == 0 else "-i"
             res = subprocess.run(
@@ -198,6 +200,7 @@ def install_integrations(
                 capture_output=True,
                 text=True,
                 check=False,
+                env=env,
             )
             if res.returncode == 0:
                 plasmoid_installed = True
@@ -213,22 +216,24 @@ def install_integrations(
         # 8. Refresh desktop caches & systemd
         if run_system_tools:
             if shutil.which("systemctl"):
-                subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True, check=False)
+                subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True, check=False, env=env)
             if shutil.which("update-desktop-database"):
-                subprocess.run(["update-desktop-database", str(data / "applications")], capture_output=True, check=False)
+                subprocess.run(["update-desktop-database", str(data / "applications")], capture_output=True, check=False, env=env)
             if shutil.which("gtk-update-icon-cache"):
                 subprocess.run(
                     ["gtk-update-icon-cache", "-f", "-t", str(data / "icons" / "hicolor")],
                     capture_output=True,
                     check=False,
+                    env=env,
                 )
             if is_kde and shutil.which("kbuildsycoca6"):
-                subprocess.run(["kbuildsycoca6", "--noincremental"], capture_output=True, check=False)
+                subprocess.run(["kbuildsycoca6", "--noincremental"], capture_output=True, check=False, env=env)
             if is_kde and shutil.which("qdbus-qt6"):
                 subprocess.run(
                     ["qdbus-qt6", "org.kde.KRunner", "/App", "org.kde.krunner.App.reloadConfiguration"],
                     capture_output=True,
                     check=False,
+                    env=env,
                 )
 
         status = check_integrations_status(data_home=data, config_home=cfg, bin_dir=bdir, desktop=env_desktop)

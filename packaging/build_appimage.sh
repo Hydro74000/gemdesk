@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEFAULT_VERSION="$(sed -n 's/^__version__ = "\([^"]*\)"/\1/p' "$ROOT_DIR/goomini/__init__.py")"
-VERSION="${VERSION:-${DEFAULT_VERSION:-0.1.1}}"
+VERSION="${VERSION:-${DEFAULT_VERSION:-0.3.0}}"
 CHANNEL="${CHANNEL:-stable}"   # stable | unstable
 ARCH="${ARCH:-x86_64}"
 BUILD_DATE="$(date -u +%Y-%m-%d)"

@@ -11,6 +11,11 @@ Rectangle {
     property var answerState: ({})
     property int stateRev: 0
 
+    onMessageRowChanged: {
+        root.answerState = ({})
+        root.stateRev++
+    }
+
     radius: 10
     color: backend.theme.surfaceAlt
     border.color: root.submitted ? backend.theme.success : backend.theme.accent
@@ -124,11 +129,10 @@ Rectangle {
     }
 
     function submit() {
+        if (root.submitted) return
         var payload = buildPayload()
         if (payload.length === 0) return
-        if (backend.submitQuestionAnswers(root.messageRow, payload)) {
-            root.submitted = true
-        }
+        backend.submitQuestionAnswers(root.messageRow, payload)
     }
 
     ColumnLayout {
@@ -360,6 +364,12 @@ Rectangle {
                             font.pixelSize: 12
                             onTextEdited: root.setOtherText(qBlock.qIdx, text)
                             onAccepted: root.submit()
+                            Connections {
+                                target: root
+                                function onMessageRowChanged() {
+                                    otherField.text = ""
+                                }
+                            }
                             background: Rectangle {
                                 radius: 6
                                 color: backend.theme.card

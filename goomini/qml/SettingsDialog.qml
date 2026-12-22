@@ -95,7 +95,7 @@ Dialog {
         Switch {
             id: notifSwitch
             checked: root._notifications
-            text: "Notifications bureau KDE"
+            text: backend.isKdeDesktop ? "Notifications bureau KDE" : "Notifications bureau"
         }
         Switch {
             id: permNotifSwitch
@@ -132,6 +132,7 @@ Dialog {
 
         RowLayout {
             Layout.fillWidth: true
+            visible: backend.isKdeDesktop
             Text { Layout.fillWidth: true; text: "Préfixe KRunner"; color: backend.theme.text }
             TextField {
                 id: prefixField
@@ -176,11 +177,14 @@ Dialog {
                     color: backend.theme.text
                     font.pixelSize: 11
                     wrapMode: Text.Wrap
-                    text: "Intégration KDE incomplète (" + backend.integrationsMissing.length + " manquant(s))."
+                    text: (backend.isKdeDesktop ? "Intégration KDE incomplète (" : "Intégration bureau incomplète (")
+                        + backend.integrationsMissing.length + " manquant(s))."
                 }
 
                 Button {
-                    text: backend.integrationsInstalling ? "Installation…" : "Installer KDE"
+                    text: backend.integrationsInstalling
+                        ? "Installation…"
+                        : (backend.isKdeDesktop ? "Installer KDE" : "Installer")
                     enabled: !backend.integrationsInstalling
                     onClicked: backend.installIntegrations()
                 }
@@ -400,7 +404,9 @@ Dialog {
                 color: backend.theme.textMuted
                 font.pixelSize: 11
                 wrapMode: Text.Wrap
-                text: "Raccourcis globaux KDE :\n• HUD (reprendre) : Goomini HUD (" + (backend.settingsMap.hud_shortcut_hint || "Meta+Shift+G") + ")\n• HUD (nouvelle conv.) : Goomini HUD (Nouvelle) (" + (backend.settingsMap.hud_new_shortcut_hint || "Meta+Ctrl+G") + ")\nConfigurables dans Configuration du système → Raccourcis."
+                text: backend.isKdeDesktop
+                    ? ("Raccourcis globaux KDE :\n• HUD (reprendre) : Goomini HUD (" + (backend.settingsMap.hud_shortcut_hint || "Meta+Shift+G") + ")\n• HUD (nouvelle conv.) : Goomini HUD (Nouvelle) (" + (backend.settingsMap.hud_new_shortcut_hint || "Meta+Ctrl+G") + ")\nConfigurables dans Configuration du système → Raccourcis.")
+                    : ("Raccourcis globaux :\n• HUD (reprendre) : goomini --toggle-hud (" + (backend.settingsMap.hud_shortcut_hint || "Meta+Shift+G") + ")\n• HUD (nouvelle conv.) : goomini --toggle-hud-new (" + (backend.settingsMap.hud_new_shortcut_hint || "Meta+Ctrl+G") + ")\nConfigurables dans Paramètres → Clavier → Raccourcis personnalisés.")
             }
         }
     }

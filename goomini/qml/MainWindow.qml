@@ -393,7 +393,7 @@ ApplicationWindow {
 
     Dialog {
         id: installDialog
-        title: "Installer l'intégration KDE ?"
+        title: backend.isKdeDesktop ? "Installer l'intégration KDE ?" : "Installer l'intégration bureau ?"
         width: 460
         modal: true
         anchors.centerIn: Overlay.overlay
@@ -413,7 +413,11 @@ ApplicationWindow {
                 anchors.left: parent.left
                 anchors.leftMargin: 18
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Installer l'intégration KDE Plasma ?"
+                text: backend.isKdeDesktop
+                    ? "Installer l'intégration KDE Plasma ?"
+                    : (backend.desktopEnvironment === "gnome"
+                        ? "Installer l'intégration GNOME ?"
+                        : "Installer l'intégration bureau ?")
                 color: backend.theme.text
                 font.pixelSize: 15
                 font.weight: Font.Bold
@@ -427,7 +431,9 @@ ApplicationWindow {
                 color: backend.theme.text
                 font.pixelSize: 12
                 wrapMode: Text.Wrap
-                text: "Goomini n'est pas encore complètement intégré à votre bureau KDE. Voulez-vous installer maintenant les composants utilisateur (sans modifier le système) ?"
+                text: backend.isKdeDesktop
+                    ? "Goomini n'est pas encore complètement intégré à votre bureau KDE. Voulez-vous installer maintenant les composants utilisateur (sans modifier le système) ?"
+                    : "Goomini n'est pas encore complètement intégré à votre bureau. Voulez-vous installer maintenant les composants utilisateur (sans modifier le système) ?"
             }
             Rectangle {
                 Layout.fillWidth: true
@@ -449,7 +455,9 @@ ApplicationWindow {
                 color: backend.theme.textMuted
                 font.pixelSize: 11
                 wrapMode: Text.Wrap
-                text: "Raccourcis activés : Meta+Shift+G (HUD) et Meta+Ctrl+G (Nouvelle discussion), plugin KRunner, menus Dolphin et Plasmoid."
+                text: backend.isKdeDesktop
+                    ? "Raccourcis activés : Meta+Shift+G (HUD) et Meta+Ctrl+G (Nouvelle discussion), plugin KRunner, menus Dolphin et Plasmoid."
+                    : "Composants installés : lanceur ~/.local/bin/goomini, icône, entrées d'application (dont HUD) et service systemd --user."
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -1440,11 +1448,15 @@ ApplicationWindow {
                             color: backend.theme.text
                             font.pixelSize: 12
                             elide: Text.ElideRight
-                            text: "Intégration KDE incomplète (" + backend.integrationsMissing.length + " élément(s) manquant(s) : raccourcis, KRunner, Dolphin, Plasmoid)"
+                            text: backend.isKdeDesktop
+                                ? ("Intégration KDE incomplète (" + backend.integrationsMissing.length + " élément(s) manquant(s) : raccourcis, KRunner, Dolphin, Plasmoid)")
+                                : ("Intégration bureau incomplète (" + backend.integrationsMissing.length + " élément(s) manquant(s) : lanceur, entrées bureau, systemd)")
                         }
 
                         Button {
-                            text: backend.integrationsInstalling ? "Installation…" : "Installer l'intégration KDE"
+                            text: backend.integrationsInstalling
+                                ? "Installation…"
+                                : (backend.isKdeDesktop ? "Installer l'intégration KDE" : "Installer l'intégration")
                             enabled: !backend.integrationsInstalling
                             ToolTip.visible: hovered
                             ToolTip.text: "Éléments manquants : " + backend.integrationsMissing.join(", ")
@@ -1489,7 +1501,12 @@ ApplicationWindow {
                             Layout.alignment: Qt.AlignHCenter
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
-                            text: "Gemini intégré nativement à KDE Plasma 6 via agy-cli (ACP).\nGlissez-déposez des fichiers ici ou choisissez une action rapide."
+                            text: (backend.isKdeDesktop
+                                ? "Gemini intégré nativement à KDE Plasma 6 via agy-cli (ACP)."
+                                : (backend.desktopEnvironment === "gnome"
+                                    ? "Gemini intégré à GNOME via agy-cli (ACP)."
+                                    : "Gemini intégré à votre bureau Linux via agy-cli (ACP)."))
+                                + "\nGlissez-déposez des fichiers ici ou choisissez une action rapide."
                             color: backend.theme.textMuted
                             font.pixelSize: 13
                             wrapMode: Text.Wrap

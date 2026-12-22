@@ -78,6 +78,7 @@ class AcpClient:
             cmd.append("--sandbox")
         cmd.extend(self.extra_args)
 
+        from . import __version__
         from .config import clean_subprocess_env
 
         env = clean_subprocess_env()
@@ -102,7 +103,7 @@ class AcpClient:
             {
                 "protocolVersion": 1,
                 "clientCapabilities": {},
-                "clientInfo": {"name": "goomini", "version": "0.1.0"},
+                "clientInfo": {"name": "goomini", "version": __version__},
             },
             timeout=timeout,
         )

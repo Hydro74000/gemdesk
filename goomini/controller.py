@@ -24,7 +24,14 @@ from .agy_cli import (
     rename_conversation,
     run_agy_update,
 )
-from .config import Settings, add_recent_project, load_kde_palette, load_settings, save_settings
+from .config import (
+    Settings,
+    add_recent_project,
+    detect_desktop_environment,
+    load_kde_palette,
+    load_settings,
+    save_settings,
+)
 from .desktop_helpers import (
     VoiceRecorder,
     capture_screenshot,
@@ -84,6 +91,7 @@ class GoominiController(QObject):
     _sessionsListedSignal = Signal(object)
     _usageUpdatedSignal = Signal(object)
     _modelsUpdatedSignal = Signal(object)
+    _versionUpdatedSignal = Signal(str)
     _promptDoneSignal = Signal(str, object, str)
     _screenshotDoneSignal = Signal(str, str, bool)
     _toastSignal = Signal(str, str)
@@ -136,6 +144,7 @@ class GoominiController(QObject):
     def __init__(self, settings: Settings | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._settings = settings or load_settings()
+        self._desktop_env = detect_desktop_environment()
         self._palette = load_kde_palette()
         self._agy_version = ""
         self._agy_updating = False
@@ -243,6 +252,7 @@ class GoominiController(QObject):
         self._sessionsListedSignal.connect(self._handle_sessions_listed)
         self._usageUpdatedSignal.connect(self._handle_usage_updated)
         self._modelsUpdatedSignal.connect(self._handle_models_updated)
+        self._versionUpdatedSignal.connect(self._handle_version_updated)
         self._promptDoneSignal.connect(self._handle_prompt_done)
         self._screenshotDoneSignal.connect(self._handle_screenshot_done)
         self._toastSignal.connect(self.errorToast)
@@ -346,13 +356,18 @@ class GoominiController(QObject):
         def worker() -> None:
             ver = fetch_version(agy_bin)
             if ver:
-                self._agy_version = ver
-                self.agyVersionChanged.emit()
+                self._versionUpdatedSignal.emit(ver)
             models = fetch_models(agy_bin)
             if models:
                 self._modelsUpdatedSignal.emit(models)
 
         threading.Thread(target=worker, daemon=True, name="goomini-meta").start()
+
+    @Slot(str)
+    def _handle_version_updated(self, ver: str) -> None:
+        if ver and ver != self._agy_version:
+            self._agy_version = ver
+            self.agyVersionChanged.emit()
 
     @Slot(bool, str)
     def _handle_ready(self, ok: bool, error: str) -> None:
@@ -640,6 +655,14 @@ class GoominiController(QObject):
     def appVersion(self) -> str:
         return __version__
 
+    @Property(str, constant=True)
+    def desktopEnvironment(self) -> str:
+        return self._desktop_env
+
+    @Property(bool, constant=True)
+    def isKdeDesktop(self) -> bool:
+        return self._desktop_env == "kde"
+
     @Property(bool, constant=True)
     def isRunningAppImage(self) -> bool:
         return current_appimage_path() is not None
@@ -760,7 +783,7 @@ class GoominiController(QObject):
                 res = self._acp.session_new(resolved, timeout=25.0)
                 self._sessionCreatedSignal.emit(res, f"{gen}\x00{resolved}")
             except AcpError as exc:
-                self._toastSignal.emit("Impossible de créer la session", str(exc))
+                self._sessionCreatedSignal.emit({"_error": str(exc)}, f"{gen}\x00{resolved}")
 
         threading.Thread(target=worker, daemon=True, name="goomini-new-sess").start()
 
@@ -772,6 +795,10 @@ class GoominiController(QObject):
                 return
         else:
             cwd = cwd_tagged
+        if res.get("_error"):
+            self._set_status("Prêt")
+            self.errorToast.emit("Impossible de créer la session", str(res["_error"]))
+            return
         self._apply_session_config(res)
         sid = str(res.get("sessionId", ""))
         self._current_session_id = sid
@@ -941,6 +968,7 @@ class GoominiController(QObject):
                     "toolCalls": [],
                     "planSteps": [],
                     "questions": [],
+                    "questionsAnswered": False,
                     "attachments": [],
                     "timestamp": "",
                     "streaming": False,
@@ -971,6 +999,7 @@ class GoominiController(QObject):
                                 "toolCalls": [],
                                 "planSteps": [],
                                 "questions": [],
+                                "questionsAnswered": False,
                                 "attachments": [],
                                 "timestamp": "",
                                 "streaming": False,
@@ -1026,10 +1055,14 @@ class GoominiController(QObject):
                     tc_index[tc_id] = updated
                     msg["toolCalls"].append(updated)
 
-        # Render Markdown ONCE per assistant message
-        for msg in built:
+        # Render Markdown ONCE per assistant message, and mark historical questions
+        # as already answered whenever a later message exists in the conversation.
+        last_idx = len(built) - 1
+        for idx, msg in enumerate(built):
             if msg["role"] == "assistant" and msg["rawText"]:
                 msg["htmlText"] = self._render_markdown(msg["rawText"])
+            if msg.get("questions") and idx < last_idx:
+                msg["questionsAnswered"] = True
         return built
 
     @Slot(object, str)
@@ -1097,7 +1130,8 @@ class GoominiController(QObject):
                     fork_title,
                 )
             except AcpError as exc:
-                self._toastSignal.emit("Fork échoué", str(exc))
+                tag = f"{gen}\x00{cwd}\x00{'1' if is_from_current else '0'}"
+                self._sessionForkedSignal.emit({"_error": str(exc)}, tag, "")
 
         threading.Thread(target=worker, daemon=True, name="goomini-fork-sess").start()
 
@@ -1112,6 +1146,11 @@ class GoominiController(QObject):
         else:
             cwd = self._current_cwd
             is_from_current = False
+
+        if payload.get("_error"):
+            self._set_status("Prêt")
+            self.errorToast.emit("Fork échoué", str(payload["_error"]))
+            return
 
         res = payload.get("res") or {}
         new_sid = str(res.get("sessionId", ""))
@@ -1475,6 +1514,7 @@ class GoominiController(QObject):
                 self._stream_flush_timer.stop()
                 self._flush_stream_updates()
                 self._messages_model.set_streaming(self._active_assistant_row, False)
+            self._messages_model.mark_all_questions_answered()
             self._messages_model.append_message(
                 "user",
                 prompt_text or "(Pièce jointe)",
@@ -1510,6 +1550,9 @@ class GoominiController(QObject):
             msgs: list[dict[str, Any]] = st["messages"]
             if immediate_push and 0 <= st["active_row"] < len(msgs):
                 msgs[st["active_row"]]["streaming"] = False
+            for m in msgs:
+                if m.get("questions"):
+                    m["questionsAnswered"] = True
             msgs.append(
                 {
                     "role": "user",
@@ -1519,6 +1562,8 @@ class GoominiController(QObject):
                     "thoughtExpanded": False,
                     "toolCalls": [],
                     "planSteps": [],
+                    "questions": [],
+                    "questionsAnswered": False,
                     "attachments": list(attachments),
                     "timestamp": now_str,
                     "streaming": False,
@@ -1534,6 +1579,7 @@ class GoominiController(QObject):
                     "toolCalls": [],
                     "planSteps": [],
                     "questions": [],
+                    "questionsAnswered": False,
                     "attachments": [],
                     "timestamp": now_str,
                     "streaming": True,
@@ -1605,6 +1651,8 @@ class GoominiController(QObject):
                         "thoughtExpanded": self._settings.show_thinking_expanded,
                         "toolCalls": [],
                         "planSteps": [],
+                        "questions": [],
+                        "questionsAnswered": False,
                         "attachments": [],
                         "timestamp": "",
                         "streaming": True,
@@ -1783,11 +1831,6 @@ class GoominiController(QObject):
                 self.currentSessionChanged.emit()
             return
 
-        if kind == "plan":
-            entries = update.get("entries")
-            if isinstance(entries, list):
-                self._active_plan = entries
-
     @Slot(str, object, str)
     def _handle_prompt_done(self, session_id: str, res: dict[str, Any], error: str) -> None:
         st = self._session_states.get(session_id)
@@ -1913,11 +1956,12 @@ class GoominiController(QObject):
         self._messages_model.toggle_thought(row)
 
     @Slot(int, object, result=bool)
-    def submitQuestionAnswers(self, _row: int, answers: list[Any]) -> bool:
+    def submitQuestionAnswers(self, row: int, answers: list[Any]) -> bool:
         """Send structured answers selected in QuestionCard back to the active conversation."""
         formatted = format_question_answers(list(answers or []))
         if not formatted:
             return False
+        self._messages_model.mark_questions_answered(row, True)
         if self._is_session_busy(self._current_session_id):
             self.sendPromptImmediate(formatted)
         else:
@@ -2219,10 +2263,16 @@ class GoominiController(QObject):
             self._settings.install_prompt_dismissed = False
             save_settings(self._settings)
             self.settingsChanged.emit()
-            self.errorToast.emit(
-                "Intégration KDE installée",
-                "Raccourcis (Meta+Shift+G / Meta+Ctrl+G), KRunner, Dolphin et Plasmoid prêts !",
-            )
+            if self._desktop_env == "kde":
+                self.errorToast.emit(
+                    "Intégration KDE installée",
+                    "Raccourcis (Meta+Shift+G / Meta+Ctrl+G), KRunner, Dolphin et Plasmoid prêts !",
+                )
+            else:
+                self.errorToast.emit(
+                    "Intégration bureau installée",
+                    "Lanceur, icône, entrées d'application et service systemd --user installés !",
+                )
         else:
             self.errorToast.emit("Installation incomplète", msg[:200])
         self.integrationsChanged.emit()
@@ -2678,6 +2728,11 @@ class GoominiController(QObject):
         self._settings = Settings.from_dict(data)
         save_settings(self._settings)
         self._usage_timer.setInterval(max(30, self._settings.usage_refresh_seconds) * 1000)
+        if self._settings.check_updates_enabled:
+            if not self._remote_update_timer.isActive():
+                self._remote_update_timer.start()
+        else:
+            self._remote_update_timer.stop()
         self.settingsChanged.emit()
         if self._settings.sandbox != old_sandbox:
             self.reconnect()

@@ -15,9 +15,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from . import __version__
+from .config import clean_subprocess_env
+
 _VER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
 _ASSET_VER_RE = re.compile(r"Goomini-(.+?)(?:-(?:stable|unstable))?-x86_64\.AppImage$")
-_USER_AGENT = "goomini-updater/0.2"
+_USER_AGENT = f"goomini-updater/{__version__}"
 DEFAULT_REPO = "Hydro74000/goomini"
 
 _LINUX_CA_BUNDLES = (
@@ -308,7 +311,7 @@ def spawn_replacement_process(extra_args: list[str] | None = None) -> bool:
     else:
         cmd = [sys.executable, "-m", "goomini", "--replace", *(extra_args or [])]
     try:
-        env = os.environ.copy()
+        env = clean_subprocess_env()
         if appimage is not None:
             for k in ("APPDIR", "OWD", "ARGV0"):
                 env.pop(k, None)

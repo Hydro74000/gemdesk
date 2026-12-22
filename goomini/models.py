@@ -309,6 +309,7 @@ class MessagesModel(QAbstractListModel):
     StreamingRole = Qt.ItemDataRole.UserRole + 9
     PlanStepsRole = Qt.ItemDataRole.UserRole + 10
     QuestionsRole = Qt.ItemDataRole.UserRole + 11
+    QuestionsAnsweredRole = Qt.ItemDataRole.UserRole + 12
 
     def __init__(self, renderer, parent=None) -> None:
         super().__init__(parent)
@@ -328,6 +329,7 @@ class MessagesModel(QAbstractListModel):
             self.StreamingRole: QByteArray(b"streaming"),
             self.PlanStepsRole: QByteArray(b"planSteps"),
             self.QuestionsRole: QByteArray(b"questions"),
+            self.QuestionsAnsweredRole: QByteArray(b"questionsAnswered"),
         }
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
@@ -349,8 +351,11 @@ class MessagesModel(QAbstractListModel):
             self.StreamingRole: "streaming",
             self.PlanStepsRole: "planSteps",
             self.QuestionsRole: "questions",
+            self.QuestionsAnsweredRole: "questionsAnswered",
         }
         key = mapping.get(role)
+        if key == "questionsAnswered":
+            return bool(item.get(key, False))
         return item.get(key) if key else None
 
     def clear(self) -> None:
@@ -400,6 +405,7 @@ class MessagesModel(QAbstractListModel):
                 "toolCalls": [],
                 "planSteps": [],
                 "questions": [],
+                "questionsAnswered": False,
                 "attachments": list(attachments or []),
                 "timestamp": timestamp,
                 "streaming": streaming,
@@ -466,8 +472,25 @@ class MessagesModel(QAbstractListModel):
         if not (0 <= row < len(self._items)):
             return
         self._items[row]["questions"] = list(questions)
+        self._items[row]["questionsAnswered"] = False
         idx = self.index(row, 0)
-        self.dataChanged.emit(idx, idx, [self.QuestionsRole])
+        self.dataChanged.emit(idx, idx, [self.QuestionsRole, self.QuestionsAnsweredRole])
+
+    def mark_questions_answered(self, row: int, answered: bool = True) -> None:
+        if not (0 <= row < len(self._items)):
+            return
+        if bool(self._items[row].get("questionsAnswered")) == answered:
+            return
+        self._items[row]["questionsAnswered"] = answered
+        idx = self.index(row, 0)
+        self.dataChanged.emit(idx, idx, [self.QuestionsAnsweredRole])
+
+    def mark_all_questions_answered(self) -> None:
+        for row, item in enumerate(self._items):
+            if item.get("questions") and not item.get("questionsAnswered"):
+                item["questionsAnswered"] = True
+                idx = self.index(row, 0)
+                self.dataChanged.emit(idx, idx, [self.QuestionsAnsweredRole])
 
     def set_streaming(self, row: int, streaming: bool) -> None:
         if not (0 <= row < len(self._items)):

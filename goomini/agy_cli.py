@@ -8,6 +8,8 @@ import subprocess
 from dataclasses import dataclass, field
 from typing import Any
 
+from .config import clean_subprocess_env
+
 
 @dataclass
 class QuotaBucket:
@@ -176,6 +178,7 @@ def fetch_usage(agy_binary: str = "agy", timeout: float = 20.0) -> UsageReport:
             text=True,
             timeout=timeout,
             check=False,
+            env=clean_subprocess_env(),
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return UsageReport(error=str(exc))
@@ -192,6 +195,7 @@ def fetch_models(agy_binary: str = "agy", timeout: float = 20.0) -> list[dict[st
             text=True,
             timeout=timeout,
             check=False,
+            env=clean_subprocess_env(),
         )
     except (OSError, subprocess.TimeoutExpired):
         return []
@@ -201,8 +205,6 @@ def fetch_models(agy_binary: str = "agy", timeout: float = 20.0) -> list[dict[st
 
 
 def delete_conversation(conversation_id: str, agy_binary: str = "agy", timeout: float = 20.0) -> tuple[bool, str]:
-    from .config import clean_subprocess_env
-
     try:
         proc = subprocess.run(
             [agy_binary, "conversations", "clean", "--yes", conversation_id],
@@ -284,6 +286,7 @@ def fetch_version(agy_binary: str = "agy", timeout: float = 10.0) -> str:
             text=True,
             timeout=timeout,
             check=False,
+            env=clean_subprocess_env(),
         )
         return proc.stdout.strip() if proc.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired):
@@ -309,6 +312,7 @@ def run_agy_update(
             encoding="utf-8",
             errors="replace",
             bufsize=1,
+            env=clean_subprocess_env(),
         )
     except OSError as exc:
         return False, str(exc)
@@ -372,6 +376,7 @@ def fetch_auth_status(agy_binary: str = "agy", timeout: float = 10.0) -> tuple[b
             text=True,
             timeout=timeout,
             check=False,
+            env=clean_subprocess_env(),
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, "", str(exc)
@@ -387,6 +392,7 @@ def logout_agy(agy_binary: str = "agy", timeout: float = 20.0) -> tuple[bool, st
             text=True,
             timeout=timeout,
             check=False,
+            env=clean_subprocess_env(),
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, str(exc)
@@ -410,6 +416,7 @@ def login_agy(
             encoding="utf-8",
             errors="replace",
             bufsize=1,
+            env=clean_subprocess_env(),
         )
     except OSError as exc:
         return False, str(exc)

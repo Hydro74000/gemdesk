@@ -339,7 +339,34 @@ class TestConversationsModel(unittest.TestCase):
             upd,
         ])
         self.assertEqual(len(built[1]["questions"]), 2)
+        self.assertFalse(built[1]["questionsAnswered"])
         self.assertEqual(built[1]["toolCalls"], [])
+
+        # Historical ask_question followed by a later message must be marked answered
+        built_hist = ctrl._build_messages_from_replay([
+            {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "Help"}},
+            upd,
+            {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "Option 1"}},
+            {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Done!"}},
+        ])
+        self.assertTrue(built_hist[1]["questionsAnswered"])
+
+    def test_all_subprocess_calls_pass_clean_env(self) -> None:
+        """Guard against AppImage LD_LIBRARY_PATH / Qt plugin leaks in child processes."""
+        import ast
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent / "goomini"
+        missing: list[str] = []
+        for py in sorted(root.rglob("*.py")):
+            tree = ast.parse(py.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                    if node.func.attr in ("run", "Popen") and isinstance(node.func.value, ast.Name) and node.func.value.id == "subprocess":
+                        has_env = any(kw.arg == "env" for kw in node.keywords)
+                        if not has_env:
+                            missing.append(f"{py.name}:{node.lineno}")
+        self.assertEqual(missing, [], f"Subprocess calls missing clean env=: {missing}")
 
 
 if __name__ == "__main__":
