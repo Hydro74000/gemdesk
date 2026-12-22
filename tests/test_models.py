@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import unittest
 
-from goomini.models import ConversationsModel, extract_plan_steps, is_update_steps_call, update_tool_call_entry
+from goomini.models import (
+    ConversationsModel,
+    extract_plan_steps,
+    extract_questions,
+    format_question_answers,
+    is_ask_question_call,
+    is_update_steps_call,
+    update_tool_call_entry,
+)
 
 
 class TestConversationsModel(unittest.TestCase):
@@ -283,6 +291,55 @@ class TestConversationsModel(unittest.TestCase):
         self.assertEqual(ctrl._current_session_title, "My Chat (fork)")
         self.assertEqual(ctrl._messages_model.count(), 2)
         self.assertEqual(ctrl._messages_model.raw_text(0), "Initial question")
+
+    def test_extract_questions_and_format_answers(self) -> None:
+        upd = {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "q1",
+            "name": "ask_question",
+            "title": "Run ask_question",
+            "args": {
+                "questions": [
+                    {
+                        "question": "Scope?",
+                        "options": ["(Recommended) Full", "Partial"],
+                        "is_multi_select": False,
+                    },
+                    {
+                        "question": "Features?",
+                        "options": ["Tray", "HUD"],
+                        "is_multi_select": True,
+                    },
+                ]
+            },
+        }
+        self.assertTrue(is_ask_question_call(upd))
+        qs = extract_questions(upd)
+        self.assertIsNotNone(qs)
+        assert qs is not None
+        self.assertEqual(len(qs), 2)
+        self.assertFalse(qs[0]["isMultiSelect"])
+        self.assertTrue(qs[1]["isMultiSelect"])
+
+        reply = format_question_answers([
+            {"question": "Scope?", "selected": ["Full"], "other": ""},
+            {"question": "Features?", "selected": ["Tray"], "other": "KRunner"},
+        ])
+        self.assertIn("1. Scope?\n   → Full", reply)
+        self.assertIn("2. Features?\n   → Tray ; Autre : KRunner", reply)
+
+        import sys
+        from PySide6.QtCore import QCoreApplication
+        from goomini.controller import GoominiController
+
+        _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
+        ctrl = GoominiController()
+        built = ctrl._build_messages_from_replay([
+            {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "Help"}},
+            upd,
+        ])
+        self.assertEqual(len(built[1]["questions"]), 2)
+        self.assertEqual(built[1]["toolCalls"], [])
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ Item {
     required property bool thoughtExpanded
     required property var toolCalls
     required property var planSteps
+    required property var questions
     required property var attachments
     required property string timestamp
     required property bool streaming
@@ -454,6 +455,14 @@ Item {
                         }
                     }
                 }
+            }
+
+            // Interactive question card (ask_question)
+            QuestionCard {
+                Layout.fillWidth: true
+                visible: !root.isUser && root.questions && root.questions.length > 0
+                messageRow: root.index
+                questions: root.questions || []
             }
 
             // Message body (selectable Markdown HTML for assistant, plain selectable text for user)

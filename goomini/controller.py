@@ -60,6 +60,9 @@ from .models import (
     ConversationsModel,
     MessagesModel,
     extract_plan_steps,
+    extract_questions,
+    format_question_answers,
+    is_ask_question_call,
     is_update_steps_call,
     update_tool_call_entry,
 )
@@ -937,6 +940,7 @@ class GoominiController(QObject):
                     "thoughtExpanded": show_thinking,
                     "toolCalls": [],
                     "planSteps": [],
+                    "questions": [],
                     "attachments": [],
                     "timestamp": "",
                     "streaming": False,
@@ -966,6 +970,7 @@ class GoominiController(QObject):
                                 "thoughtExpanded": False,
                                 "toolCalls": [],
                                 "planSteps": [],
+                                "questions": [],
                                 "attachments": [],
                                 "timestamp": "",
                                 "streaming": False,
@@ -1006,7 +1011,12 @@ class GoominiController(QObject):
                     msg = ensure_assistant()
                     msg["planSteps"] = steps
                     continue
-                if kind == "plan" or is_update_steps_call(upd):
+                qs = extract_questions(upd)
+                if qs is not None:
+                    msg = ensure_assistant()
+                    msg["questions"] = qs
+                    continue
+                if kind == "plan" or is_update_steps_call(upd) or is_ask_question_call(upd):
                     continue
                 msg = ensure_assistant()
                 tc_id = str(upd.get("toolCallId", ""))
@@ -1523,6 +1533,7 @@ class GoominiController(QObject):
                     "thoughtExpanded": self._settings.show_thinking_expanded,
                     "toolCalls": [],
                     "planSteps": [],
+                    "questions": [],
                     "attachments": [],
                     "timestamp": now_str,
                     "streaming": True,
@@ -1634,7 +1645,12 @@ class GoominiController(QObject):
                 if in_prog:
                     st["status"] = in_prog
                 return
-            if kind == "plan" or is_update_steps_call(update):
+            qs = extract_questions(update)
+            if qs is not None:
+                msg = ensure_row()
+                msg["questions"] = qs
+                return
+            if kind == "plan" or is_update_steps_call(update) or is_ask_question_call(update):
                 return
             msg = ensure_row()
             tc_id = str(update.get("toolCallId", ""))
@@ -1726,7 +1742,17 @@ class GoominiController(QObject):
                 if not self._stream_flush_timer.isActive():
                     self._stream_flush_timer.start()
                 return
-            if kind == "plan" or is_update_steps_call(update):
+            qs = extract_questions(update)
+            if qs is not None:
+                if self._active_assistant_row < 0:
+                    self._active_assistant_row = self._messages_model.append_message("assistant", "", streaming=True)
+                self._messages_model.set_questions(self._active_assistant_row, qs)
+                self._set_status("En attente de votre réponse…")
+                self._stream_scroll_pending = True
+                if not self._stream_flush_timer.isActive():
+                    self._stream_flush_timer.start()
+                return
+            if kind == "plan" or is_update_steps_call(update) or is_ask_question_call(update):
                 return
             if self._active_assistant_row < 0:
                 self._active_assistant_row = self._messages_model.append_message("assistant", "", streaming=True)
@@ -1885,6 +1911,18 @@ class GoominiController(QObject):
     @Slot(int)
     def toggleThought(self, row: int) -> None:
         self._messages_model.toggle_thought(row)
+
+    @Slot(int, object, result=bool)
+    def submitQuestionAnswers(self, _row: int, answers: list[Any]) -> bool:
+        """Send structured answers selected in QuestionCard back to the active conversation."""
+        formatted = format_question_answers(list(answers or []))
+        if not formatted:
+            return False
+        if self._is_session_busy(self._current_session_id):
+            self.sendPromptImmediate(formatted)
+        else:
+            self.sendPrompt(formatted)
+        return True
 
     @Slot(int)
     def copyMessage(self, row: int) -> None:

@@ -238,6 +238,65 @@ def is_update_steps_call(update: dict[str, Any]) -> bool:
     return name == "update_steps" or title == "run update_steps"
 
 
+def extract_questions(update: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """Extract normalized `ask_question` entries if present.
+
+    Returns a list of `{'question': str, 'options': list[str], 'isMultiSelect': bool}`
+    or None if this update is not an `ask_question` tool call.
+    """
+    kind = str(update.get("sessionUpdate", ""))
+    if kind not in ("tool_call", "tool_call_update"):
+        return None
+    name = str(update.get("name") or "").lower()
+    title = str(update.get("title") or "").lower()
+    if name != "ask_question" and "ask_question" not in title:
+        return None
+    args = update.get("args") or update.get("rawInput") or {}
+    raw_qs = args.get("questions") if isinstance(args, dict) else None
+    if not isinstance(raw_qs, list):
+        return None
+    out: list[dict[str, Any]] = []
+    for item in raw_qs:
+        if not isinstance(item, dict):
+            continue
+        q = str(item.get("question") or "").strip()
+        raw_opts = item.get("options") or []
+        opts = [str(o).strip() for o in raw_opts if str(o).strip()] if isinstance(raw_opts, list) else []
+        if q:
+            out.append({
+                "question": q,
+                "options": opts,
+                "isMultiSelect": bool(item.get("is_multi_select") or item.get("isMultiSelect")),
+            })
+    return out if out else None
+
+
+def is_ask_question_call(update: dict[str, Any]) -> bool:
+    name = str(update.get("name") or "").lower()
+    title = str(update.get("title") or "").lower()
+    return name == "ask_question" or title == "run ask_question"
+
+
+def format_question_answers(answers: list[dict[str, Any]]) -> str:
+    """Format interactive QuestionCard responses into a clear, readable prompt reply."""
+    lines: list[str] = []
+    for idx, entry in enumerate(answers, start=1):
+        if not isinstance(entry, dict):
+            continue
+        q = str(entry.get("question") or f"Question {idx}").strip()
+        selected = [str(s).strip() for s in (entry.get("selected") or []) if str(s).strip()]
+        other = str(entry.get("other") or "").strip()
+        chosen = list(selected)
+        if other:
+            chosen.append(f"Autre : {other}")
+        if not chosen:
+            continue
+        lines.append(f"{idx}. {q}\n   → {' ; '.join(chosen)}")
+    if not lines:
+        return ""
+    return "Réponses aux questions :\n" + "\n".join(lines)
+
+
 class MessagesModel(QAbstractListModel):
     RoleRole = Qt.ItemDataRole.UserRole + 1
     RawTextRole = Qt.ItemDataRole.UserRole + 2
@@ -249,6 +308,7 @@ class MessagesModel(QAbstractListModel):
     TimestampRole = Qt.ItemDataRole.UserRole + 8
     StreamingRole = Qt.ItemDataRole.UserRole + 9
     PlanStepsRole = Qt.ItemDataRole.UserRole + 10
+    QuestionsRole = Qt.ItemDataRole.UserRole + 11
 
     def __init__(self, renderer, parent=None) -> None:
         super().__init__(parent)
@@ -267,6 +327,7 @@ class MessagesModel(QAbstractListModel):
             self.TimestampRole: QByteArray(b"timestamp"),
             self.StreamingRole: QByteArray(b"streaming"),
             self.PlanStepsRole: QByteArray(b"planSteps"),
+            self.QuestionsRole: QByteArray(b"questions"),
         }
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:
@@ -287,6 +348,7 @@ class MessagesModel(QAbstractListModel):
             self.TimestampRole: "timestamp",
             self.StreamingRole: "streaming",
             self.PlanStepsRole: "planSteps",
+            self.QuestionsRole: "questions",
         }
         key = mapping.get(role)
         return item.get(key) if key else None
@@ -304,7 +366,16 @@ class MessagesModel(QAbstractListModel):
 
     def snapshot(self) -> list[dict[str, Any]]:
         """Return a shallow list copy of current message dicts for background session persistence."""
-        return [dict(item, toolCalls=list(item.get("toolCalls") or []), planSteps=list(item.get("planSteps") or []), attachments=list(item.get("attachments") or [])) for item in self._items]
+        return [
+            dict(
+                item,
+                toolCalls=list(item.get("toolCalls") or []),
+                planSteps=list(item.get("planSteps") or []),
+                questions=list(item.get("questions") or []),
+                attachments=list(item.get("attachments") or []),
+            )
+            for item in self._items
+        ]
 
     def append_message(
         self,
@@ -328,6 +399,7 @@ class MessagesModel(QAbstractListModel):
                 "thoughtExpanded": thought_expanded,
                 "toolCalls": [],
                 "planSteps": [],
+                "questions": [],
                 "attachments": list(attachments or []),
                 "timestamp": timestamp,
                 "streaming": streaming,
@@ -389,6 +461,13 @@ class MessagesModel(QAbstractListModel):
         self._items[row]["planSteps"] = list(steps)
         idx = self.index(row, 0)
         self.dataChanged.emit(idx, idx, [self.PlanStepsRole])
+
+    def set_questions(self, row: int, questions: list[dict[str, Any]]) -> None:
+        if not (0 <= row < len(self._items)):
+            return
+        self._items[row]["questions"] = list(questions)
+        idx = self.index(row, 0)
+        self.dataChanged.emit(idx, idx, [self.QuestionsRole])
 
     def set_streaming(self, row: int, streaming: bool) -> None:
         if not (0 <= row < len(self._items)):
