@@ -409,6 +409,10 @@ Rectangle {
             Button {
                 text: "Envoyer les réponses"
                 enabled: root.answeredCount > 0 && backend.connected
+                leftPadding: 14
+                rightPadding: 14
+                topPadding: 6
+                bottomPadding: 6
                 onClicked: root.submit()
                 background: Rectangle {
                     radius: 7

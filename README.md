@@ -3,23 +3,38 @@
 [![CI](https://github.com/Hydro74000/goomini/actions/workflows/ci.yml/badge.svg)](https://github.com/Hydro74000/goomini/actions/workflows/ci.yml)
 [![Release](https://github.com/Hydro74000/goomini/actions/workflows/release.yml/badge.svg)](https://github.com/Hydro74000/goomini/actions/workflows/release.yml)
 
-Intégration desktop complète pour **Linux / KDE Plasma 6 (Wayland)** autour de Gemini via **`agy-cli`** et le protocole **ACP** (`agy acp`, JSON-RPC 2.0).
+Intégration desktop complète pour **Linux (KDE Plasma 6 & GNOME / Wayland)** autour de Gemini via **`agy-cli`** et le protocole **ACP** (`agy acp`, JSON-RPC 2.0).
+
+## Captures d'écran
+
+### Fenêtre complète (Full UI)
+![Goomini Full UI](docs/screenshots/full-ui.png)
+
+### Fenêtre flottante (discussion complète & questions interactives)
+![Goomini Fenêtre Flottante](docs/screenshots/floating-chat.png)
+
+### HUD rapide (barre façon Spotlight)
+![Goomini HUD rapide](docs/screenshots/hud-compact.png)
 
 ## Fonctionnalités
 
 - **Fenêtre principale (PySide6 / Qt 6 QML)** :
-  - Palette adaptative lue automatiquement depuis `~/.config/kdeglobals` (Breeze sombre/clair).
-  - Gestion multi-conversations : créer, reprendre (`session/load`), rechercher, supprimer.
-  - Sélecteurs en direct : modèle, niveau de raisonnement (`low` / `medium` / `high` / `xhigh`), mode (`default`, `accept-edits`, `auto`, `plan`).
-  - Streaming Markdown riche, blocs de raisonnement dépliables, cartes d'appels d'outils avec aperçu de diffs.
-  - Approbation interactive des permissions ACP (`session/request_permission`) avec notifications KDE.
-  - Pièces jointes (glisser-déposer, fichiers, dossiers), **presse-papiers Wayland** (`wl-paste`), **captures Spectacle** (région, fenêtre, plein écran) et **dictée vocale PipeWire** (`pw-record` → bloc `audio` ACP).
-- **HUD rapide** (façon Spotlight/KRunner) : barre flottante déclenchée par raccourci global KDE (`Meta+Shift+G` par défaut), réponse streaming intégrée et promotion vers la fenêtre principale.
-- **Barre système (systray)** : statut en direct (vert / bleu / orange permission / rouge hors ligne), résumé du quota et actions rapides.
-- **Plugin KRunner (D-Bus `org.kde.krunner1`)** : tapez `gem <question>`, `ai <question>`, `? <question>` ou recherchez le titre d'une conversation.
-- **Menu contextuel Dolphin** : envoyer des fichiers/dossiers vers Goomini, analyser/résumer ou ouvrir un dossier comme projet.
-- **Widget Plasma 6 (Plasmoid `org.goomini.quota`)** : affichage du quota 5h dans le panneau + popup détaillé (fenêtres 5h & hebdomadaire) et boutons d'ouverture rapide.
-- **Service `systemd --user`** : lancement automatique en arrière-plan pour disposer instantanément du systray, du HUD et de KRunner.
+  - Thème **Auto / Clair / Sombre** (suit automatiquement `~/.config/kdeglobals` ou le portail XDG / GNOME par défaut), basculable en 1 clic depuis l'en-tête.
+  - **Paramètres compacts en 4 onglets** (*Général*, *Apparence*, *Bureau*, *Compte & MAJ*) avec **zoom d'interface en direct** (`75%`–`150%`, `Ctrl++` / `Ctrl+-` / `Ctrl+0`) et persistance complète dans `~/.config/goomini/settings.json` (taille/position de fenêtre, panneau latéral replié, zoom, thème).
+  - **Panneau latéral rétractable** (`Ctrl+B`) en rail d'icônes avec infobulles au survol.
+  - **Exécution multi-sessions & file d'attente** : changer de conversation n'annule jamais une tâche en cours (badges `● En cours` et `+N`), envoi en file (`Entrée`) ou poussée immédiate (`Ctrl+Entrée`).
+  - **Fork natif (`/fork`)**, renommage et suppression immédiate des conversations.
+  - Sélecteurs discrets en direct dans la barre de saisie : modèle, niveau de raisonnement (`low` / `medium` / `high` / `xhigh`) et mode de permission (`default`, `accept-edits`, `auto`, `plan`).
+  - Streaming Markdown riche sélectionnable/copiable, ligne de raisonnement en direct même repliée, checklists `update_steps` dépliées par défaut, cartes d'outils avec aperçu de diffs.
+  - **Questions interactives (`ask_question`)** avec choix unique/multiple, badge *Recommandé* et champ *Autre (réponse libre)*.
+  - **Gestionnaire de mémoire `agy`** (système & projet) et bouton de promotion directe depuis n'importe quel message.
+  - **Mode Gemini Web (PWA)** : réutilise et focalise une fenêtre unique (KWin 6 D-Bus / GNOME / `wmctrl`) avec transfert de contexte propre `Task ↔ Web`.
+  - Approbation interactive des permissions ACP (`session/request_permission`) et **notifications bureau cliquables** (KDE Plasma 6 & GNOME : un clic réouvre la fenêtre sur la bonne conversation).
+  - Pièces jointes (glisser-déposer, fichiers, dossiers), **collage direct d'images (`Ctrl+V`)**, **presse-papiers Wayland** (`wl-paste`), **captures d'écran** (Spectacle / `gnome-screenshot` / portail XDG) et **dictée vocale PipeWire** (`pw-record` → bloc `audio` ACP).
+- **HUD rapide & fenêtre flottante** : barre déclenchée par raccourci global (`Meta+Shift+G` pour reprendre, `Meta+Ctrl+G` pour une nouvelle conversation), bascule fluide **barre rapide ↔ fenêtre flottante ↔ Full UI**.
+- **Barre système (systray)** : statut en direct (vert / bleu / orange permission / rouge hors ligne), résumé du quota, changement de compte Google et actions rapides.
+- **Intégrations KDE Plasma 6** : plugin **KRunner** (`gem <question>`, `ai <question>`, `? <question>`), menus contextuels **Dolphin**, **Plasmoid** `org.goomini.quota`.
+- **Service `systemd --user`** : lancement automatique en arrière-plan pour un accès instantané.
 - **Zéro dépendance PyPI externe** : fonctionne directement avec `/usr/bin/python3` et `PySide6` sur Bazzite/Fedora Kinoite.
 
 ## Installation utilisateur (sans modifier le système immutable)
@@ -38,21 +53,21 @@ systemctl --user enable --now goomini.service
 ## Utilisation CLI
 
 ```bash
-goomini                  # Ouvre ou ramène la fenêtre principale
-goomini --toggle-hud     # Affiche / masque le HUD rapide (reprend la discussion)
-goomini --hud-new        # Ouvre le HUD sur une NOUVELLE conversation
-goomini --toggle-hud-new # Affiche / masque le HUD sur une nouvelle conversation
-goomini --ask "Bonjour"  # Envoie une question à l'instance active (ou démarre)
-goomini --capture        # Capture une région d'écran (Spectacle) vers le HUD
-goomini --usage          # Affiche les quotas agy en JSON
-goomini --minimized      # Démarre réduit dans le systray
-goomini --install-integrations # Installe les intégrations KDE (utile depuis l'AppImage)
-goomini --quit           # Quitte proprement l'instance
+goomini                        # Ouvre ou ramène la fenêtre principale
+goomini --toggle-hud           # Affiche / masque le HUD rapide (reprend la discussion)
+goomini --hud-new              # Ouvre le HUD sur une NOUVELLE conversation
+goomini --toggle-hud-new       # Affiche / masque le HUD sur une nouvelle conversation
+goomini --ask "Bonjour"        # Envoie une question à l'instance active (ou démarre)
+goomini --capture              # Capture une région d'écran vers le HUD
+goomini --usage                # Affiche les quotas agy en JSON
+goomini --minimized            # Démarre réduit dans le systray
+goomini --install-integrations # Installe les intégrations bureau (utile depuis l'AppImage)
+goomini --quit                 # Quitte proprement l'instance
 ```
 
 ## Raccourcis globaux Wayland
 
-Dans **Configuration du système → Raccourcis → Applications** :
+Dans **Configuration du système → Raccourcis → Applications** (KDE) ou **Paramètres → Clavier → Raccourcis personnalisés** (GNOME) :
 - **Goomini HUD** (`Meta+Shift+G`) : barre rapide sur la discussion active.
 - **Goomini HUD (Nouvelle discussion)** (`Meta+Ctrl+G`) : barre rapide sur une nouvelle conversation.
 
@@ -62,7 +77,7 @@ Dans **Configuration du système → Raccourcis → Applications** :
 ./packaging/build_appimage.sh
 ```
 
-Produit `dist/Goomini-0.1.0-x86_64.AppImage` embarquant Python, PySide6/Qt 6, QML, `dbus-python`, GLib et toutes les intégrations KDE (seul `agy-cli` reste externe, et reste mis à jour directement depuis Paramètres → « Mettre à jour agy »).
+Produit `dist/Goomini-0.3.2-x86_64.AppImage` embarquant Python, PySide6/Qt 6, QML, `dbus-python`, GLib et toutes les intégrations (seul `agy-cli` reste externe, et reste mis à jour directement depuis Paramètres → *Compte & MAJ* → « Mettre à jour agy »).
 
 L'AppImage embarque les métadonnées **AppStream** (`org.goomini.metainfo.xml`), `X-AppImage-Version` et les informations **zsync** (`gh-releases-zsync`) : compatible nativement avec **Gear Lever**, **AppImageUpdate**, **Zap** et **AM**.
 
