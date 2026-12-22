@@ -76,6 +76,7 @@ class GemdeskController(QObject):
     _readySignal = Signal(bool, str)
     _sessionCreatedSignal = Signal(object, str)
     _sessionCreatedAndSendSignal = Signal(object, str, str, object, bool)
+    _sessionForkedSignal = Signal(object, str, str)
     _sessionLoadedSignal = Signal(object, str)
     _sessionsListedSignal = Signal(object)
     _usageUpdatedSignal = Signal(object)
@@ -234,6 +235,7 @@ class GemdeskController(QObject):
         self._readySignal.connect(self._handle_ready)
         self._sessionCreatedSignal.connect(self._handle_session_created)
         self._sessionCreatedAndSendSignal.connect(self._handle_session_created_and_send)
+        self._sessionForkedSignal.connect(self._handle_session_forked)
         self._sessionLoadedSignal.connect(self._handle_session_loaded)
         self._sessionsListedSignal.connect(self._handle_sessions_listed)
         self._usageUpdatedSignal.connect(self._handle_usage_updated)
@@ -1048,6 +1050,91 @@ class GemdeskController(QObject):
         self._set_status("Prêt")
         self.scrollToBottom.emit()
 
+    @Slot()
+    @Slot(str)
+    def forkConversation(self, session_id: str = "") -> None:
+        """Fork a saved conversation using native ACP `session/fork`."""
+        target_sid = session_id.strip() or self._current_session_id
+        if not target_sid or not self._connected:
+            self.errorToast.emit("Fork impossible", "Aucune conversation active à forker.")
+            return
+
+        # Keep any running turn alive when switching to the forked branch.
+        self._snapshot_current_session()
+        meta = next((c for c in self._conversations_model.raw_items() if c["id"] == target_sid), None)
+        cwd = (meta or {}).get("cwd") or self._current_cwd or str(Path.home())
+        base_title = (meta or {}).get("title") or self._current_session_title or target_sid[:8]
+        is_from_current = target_sid == self._current_session_id
+        preserved_msgs = self._messages_model.snapshot() if is_from_current else []
+        for m in preserved_msgs:
+            m["streaming"] = False
+
+        self._session_gen += 1
+        gen = self._session_gen
+        self._set_status("Création du fork…")
+
+        def worker() -> None:
+            try:
+                res = self._acp.session_fork(target_sid, cwd, timeout=30.0)
+                new_sid = str(res.get("sessionId", ""))
+                fork_title = base_title if base_title.endswith("(fork)") else f"{base_title} (fork)"
+                if new_sid:
+                    rename_conversation(new_sid, fork_title)
+                tag = f"{gen}\x00{cwd}\x00{'1' if is_from_current else '0'}"
+                self._sessionForkedSignal.emit(
+                    {"res": res, "messages": preserved_msgs},
+                    tag,
+                    fork_title,
+                )
+            except AcpError as exc:
+                self._toastSignal.emit("Fork échoué", str(exc))
+
+        threading.Thread(target=worker, daemon=True, name="gemdesk-fork-sess").start()
+
+    @Slot(object, str, str)
+    def _handle_session_forked(self, payload: dict[str, Any], tag: str, fork_title: str) -> None:
+        parts = tag.split("\x00", 2)
+        if len(parts) == 3:
+            gen_str, cwd, from_current_flag = parts
+            if int(gen_str) != self._session_gen:
+                return
+            is_from_current = from_current_flag == "1"
+        else:
+            cwd = self._current_cwd
+            is_from_current = False
+
+        res = payload.get("res") or {}
+        new_sid = str(res.get("sessionId", ""))
+        if not new_sid:
+            self._set_status("Prêt")
+            self.errorToast.emit("Fork échoué", "ID de session invalide retourné par agy.")
+            return
+
+        self._apply_session_config(res)
+        self._current_session_id = new_sid
+        self._current_session_title = fork_title
+        self._current_cwd = cwd
+        self._active_assistant_row = -1
+        self._last_stream_kind = ""
+        self._loading_session = False
+        self._replay_events = []
+
+        if is_from_current and payload.get("messages"):
+            self._messages_model.replace_all(list(payload["messages"]))
+            self._conversations_model.set_active(new_sid)
+            self.currentSessionChanged.emit()
+            self.currentCwdChanged.emit()
+            self.busyChanged.emit()
+            self.queueChanged.emit()
+            self._set_status("Prêt (fork)")
+            self.scrollToBottom.emit()
+        else:
+            self.openConversation(new_sid)
+
+        self._apply_preferred_defaults_async(new_sid)
+        self.refreshConversations()
+        self._toastSignal.emit("Conversation forkée", fork_title)
+
     @Slot(str)
     def deleteConversation(self, session_id: str) -> None:
         if not session_id:
@@ -1167,6 +1254,9 @@ class GemdeskController(QObject):
     @Slot(str)
     def sendPrompt(self, text: str) -> None:
         prompt_text = text.strip()
+        if prompt_text.lower() == "/fork" and not self._attachments:
+            self.forkConversation()
+            return
         if not prompt_text and not self._attachments:
             return
         if not self._connected:
@@ -1270,6 +1360,9 @@ class GemdeskController(QObject):
     @Slot(str)
     def sendHudPrompt(self, text: str) -> None:
         prompt_text = text.strip()
+        if prompt_text.lower() == "/fork" and not self._hud_attachments:
+            self.forkConversation()
+            return
         if not prompt_text and not self._hud_attachments:
             return
         if not self._connected:

@@ -966,6 +966,27 @@ ApplicationWindow {
                                 visible: itemMouse.containsMouse || convItem.isActive
                                 implicitWidth: 22
                                 implicitHeight: 22
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Forker la conversation (/fork)"
+                                onClicked: backend.forkConversation(convItem.sessionId)
+                                contentItem: Item {
+                                    IconGlyph {
+                                        anchors.centerIn: parent
+                                        name: "fork"
+                                        size: 12
+                                        color: parent.parent.hovered ? backend.theme.accent : backend.theme.textMuted
+                                    }
+                                }
+                                background: Rectangle {
+                                    radius: 4
+                                    color: parent.hovered ? backend.theme.accentSoft : "transparent"
+                                }
+                            }
+
+                            ToolButton {
+                                visible: itemMouse.containsMouse || convItem.isActive
+                                implicitWidth: 22
+                                implicitHeight: 22
                                 text: "✎"
                                 ToolTip.visible: hovered
                                 ToolTip.text: "Renommer"
@@ -1008,7 +1029,7 @@ ApplicationWindow {
                         MouseArea {
                             id: itemMouse
                             anchors.fill: parent
-                            anchors.rightMargin: 54
+                            anchors.rightMargin: 78
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: backend.openConversation(convItem.sessionId)
@@ -1210,6 +1231,18 @@ ApplicationWindow {
                             visible: !backend.connected
                             text: "Reconnecter"
                             onClicked: backend.reconnect()
+                        }
+
+                        ToolButton {
+                            visible: Boolean(backend.currentSessionId)
+                            implicitWidth: 30
+                            implicitHeight: 30
+                            ToolTip.visible: hovered
+                            ToolTip.text: "Forker cette conversation (/fork)"
+                            onClicked: backend.forkConversation()
+                            contentItem: Item {
+                                IconGlyph { anchors.centerIn: parent; name: "fork"; size: 15; color: backend.theme.text }
+                            }
                         }
 
                         ToolButton {

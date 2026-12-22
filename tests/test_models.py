@@ -251,6 +251,39 @@ class TestConversationsModel(unittest.TestCase):
         self.assertEqual(ctrl._messages_model.raw_text(0), "Hello HUD")
         self.assertEqual(ctrl._active_assistant_row, 1)
 
+    def test_fork_slash_command_and_session_forked_handler(self) -> None:
+        import sys
+        from unittest.mock import MagicMock
+        from PySide6.QtCore import QCoreApplication
+        from gemdesk.controller import GemdeskController
+
+        _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
+        ctrl = GemdeskController()
+        ctrl._connected = True
+        ctrl._acp = MagicMock()
+        ctrl._current_session_id = "orig-1"
+        ctrl._current_session_title = "My Chat"
+        ctrl._messages_model.append_message("user", "Initial question")
+        ctrl._messages_model.append_message("assistant", "Initial answer")
+
+        forked_calls: list[str] = []
+        ctrl.forkConversation = lambda sid="": forked_calls.append(sid)  # type: ignore[method-assign]
+        ctrl.sendPrompt("/fork")
+        ctrl.sendHudPrompt("/fork")
+        self.assertEqual(forked_calls, ["", ""])
+
+        # Verify _handle_session_forked switches session cleanly and preserves visible messages
+        ctrl._session_gen = 9
+        ctrl._handle_session_forked(
+            {"res": {"sessionId": "fork-2", "configOptions": []}, "messages": ctrl._messages_model.snapshot()},
+            "9\x00/tmp\x001",
+            "My Chat (fork)",
+        )
+        self.assertEqual(ctrl._current_session_id, "fork-2")
+        self.assertEqual(ctrl._current_session_title, "My Chat (fork)")
+        self.assertEqual(ctrl._messages_model.count(), 2)
+        self.assertEqual(ctrl._messages_model.raw_text(0), "Initial question")
+
 
 if __name__ == "__main__":
     unittest.main()

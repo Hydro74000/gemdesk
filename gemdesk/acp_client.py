@@ -330,6 +330,13 @@ class AcpClient:
             timeout=timeout,
         )
 
+    def session_fork(self, session_id: str, cwd: str, mcp_servers: list[dict[str, Any]] | None = None, timeout: float = 30.0) -> dict[str, Any]:
+        return self.request(
+            "session/fork",
+            {"sessionId": session_id, "cwd": cwd, "mcpServers": mcp_servers or []},
+            timeout=timeout,
+        )
+
     def session_close(self, session_id: str, timeout: float = 10.0) -> dict[str, Any]:
         return self.request("session/close", {"sessionId": session_id}, timeout=timeout)
 

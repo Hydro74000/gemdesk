@@ -128,6 +128,17 @@ Window {
                     }
 
                     ToolButton {
+                        visible: Boolean(backend.currentSessionId)
+                        implicitWidth: 26
+                        implicitHeight: 26
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Forker cette conversation (/fork)"
+                        onClicked: backend.forkConversation()
+                        contentItem: Item {
+                            IconGlyph { anchors.centerIn: parent; name: "fork"; size: 13; color: backend.theme.text }
+                        }
+                    }
+                    ToolButton {
                         implicitWidth: 26
                         implicitHeight: 26
                         ToolTip.visible: hovered

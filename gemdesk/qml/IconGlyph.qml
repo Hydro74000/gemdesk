@@ -64,6 +64,8 @@ Item {
             return '<circle cx="12" cy="12" r="10" fill="none" stroke="' + s + '" stroke-width="1.9"/><line x1="2" y1="12" x2="22" y2="12" stroke="' + s + '" stroke-width="1.8"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" fill="none" stroke="' + s + '" stroke-width="1.8"/>'
         case "sidebar":
             return '<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="' + s + '" stroke-width="2"/><line x1="9" y1="4" x2="9" y2="20" stroke="' + s + '" stroke-width="2"/>'
+        case "fork":
+            return '<circle cx="12" cy="18" r="2.5" fill="none" stroke="' + s + '" stroke-width="2"/><circle cx="6" cy="6" r="2.5" fill="none" stroke="' + s + '" stroke-width="2"/><circle cx="18" cy="6" r="2.5" fill="none" stroke="' + s + '" stroke-width="2"/><path d="M18 8.5v1a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3v-1M12 12.5v3" fill="none" stroke="' + s + '" stroke-width="2" stroke-linecap="round"/>'
         default:
             return '<circle cx="12" cy="12" r="5" fill="none" stroke="' + s + '" stroke-width="2"/>'
         }
