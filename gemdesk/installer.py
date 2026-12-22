@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .config import project_root, xdg_config_home, xdg_data_home
+from .config import detect_desktop_environment, project_root, xdg_config_home, xdg_data_home
 
 
 def _bin_dir() -> Path:
@@ -50,24 +50,30 @@ def check_integrations_status(
     data_home: Path | None = None,
     config_home: Path | None = None,
     bin_dir: Path | None = None,
+    desktop: str | None = None,
 ) -> dict[str, Any]:
-    """Check whether all user-local KDE integrations are properly installed."""
+    """Check whether user-local integrations are installed for the current desktop (KDE or GNOME/other)."""
     data = data_home or xdg_data_home()
     cfg = config_home or xdg_config_home()
     bdir = bin_dir or _bin_dir()
+    env_desktop = desktop or detect_desktop_environment()
+    is_kde = env_desktop == "kde"
 
     checks = [
         ("Lanceur gemdesk", bdir / "gemdesk", True),
         ("Icône org.gemdesk", data / "icons" / "hicolor" / "scalable" / "apps" / "org.gemdesk.svg", False),
-        ("Application menu KDE", data / "applications" / "org.gemdesk.desktop", False),
+        ("Application menu", data / "applications" / "org.gemdesk.desktop", False),
         ("Raccourci HUD", data / "applications" / "org.gemdesk.hud.desktop", False),
         ("Raccourci HUD (Nouvelle)", data / "applications" / "org.gemdesk.hud-new.desktop", False),
-        ("Plugin KRunner", data / "krunner" / "dbusplugins" / "plasma-runner-gemdesk.desktop", False),
-        ("Menu Dolphin (Fichiers)", data / "kio" / "servicemenus" / "gemdesk-servicemenu.desktop", False),
-        ("Menu Dolphin (Dossiers)", data / "kio" / "servicemenus" / "gemdesk-project-servicemenu.desktop", False),
         ("Service systemd --user", cfg / "systemd" / "user" / "gemdesk.service", False),
-        ("Plasmoid Gemdesk Quota", data / "plasma" / "plasmoids" / "org.gemdesk.quota" / "metadata.json", False),
     ]
+    if is_kde:
+        checks.extend([
+            ("Plugin KRunner", data / "krunner" / "dbusplugins" / "plasma-runner-gemdesk.desktop", False),
+            ("Menu Dolphin (Fichiers)", data / "kio" / "servicemenus" / "gemdesk-servicemenu.desktop", False),
+            ("Menu Dolphin (Dossiers)", data / "kio" / "servicemenus" / "gemdesk-project-servicemenu.desktop", False),
+            ("Plasmoid Gemdesk Quota", data / "plasma" / "plasmoids" / "org.gemdesk.quota" / "metadata.json", False),
+        ])
 
     missing: list[str] = []
     stale_launcher = False
@@ -96,6 +102,7 @@ def check_integrations_status(
         "staleLauncher": stale_launcher,
         "mode": mode,
         "target": str(target_path),
+        "desktop": env_desktop,
     }
 
 
@@ -110,12 +117,15 @@ def install_integrations(
     config_home: Path | None = None,
     bin_dir: Path | None = None,
     run_system_tools: bool = True,
+    desktop: str | None = None,
 ) -> tuple[bool, str]:
-    """Install all KDE Plasma 6 user-local integrations (safe for repo AND AppImage)."""
+    """Install user-local desktop integrations for KDE Plasma 6 and GNOME/other (repo & AppImage)."""
     root = source_root or project_root()
     data = data_home or xdg_data_home()
     cfg = config_home or xdg_config_home()
     bdir = bin_dir or _bin_dir()
+    env_desktop = desktop or detect_desktop_environment()
+    is_kde = env_desktop == "kde"
 
     integ = root / "integrations"
     if not integ.exists():
@@ -200,7 +210,7 @@ def install_integrations(
             shutil.copytree(plasmoid_src, dst_plasmoid)
             log.append("Plasmoid copié dans le dossier utilisateur.")
 
-        # 8. Refresh KDE caches & systemd
+        # 8. Refresh desktop caches & systemd
         if run_system_tools:
             if shutil.which("systemctl"):
                 subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True, check=False)
@@ -212,18 +222,19 @@ def install_integrations(
                     capture_output=True,
                     check=False,
                 )
-            if shutil.which("kbuildsycoca6"):
+            if is_kde and shutil.which("kbuildsycoca6"):
                 subprocess.run(["kbuildsycoca6", "--noincremental"], capture_output=True, check=False)
-            if shutil.which("qdbus-qt6"):
+            if is_kde and shutil.which("qdbus-qt6"):
                 subprocess.run(
                     ["qdbus-qt6", "org.kde.KRunner", "/App", "org.kde.krunner.App.reloadConfiguration"],
                     capture_output=True,
                     check=False,
                 )
 
-        status = check_integrations_status(data_home=data, config_home=cfg, bin_dir=bdir)
+        status = check_integrations_status(data_home=data, config_home=cfg, bin_dir=bdir, desktop=env_desktop)
         if status["installed"]:
-            log.append("Intégration KDE complète !")
+            label = "KDE Plasma" if is_kde else ("GNOME" if env_desktop == "gnome" else "bureau")
+            log.append(f"Intégration {label} complète !")
             return True, "\n".join(log)
         return False, "Éléments encore manquants : " + ", ".join(status["missing"])
     except OSError as exc:

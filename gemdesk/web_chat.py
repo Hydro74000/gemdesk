@@ -332,9 +332,69 @@ def focus_gemini_web_window(timeout: float = 0.8) -> bool:
             Path(script_path).unlink(missing_ok=True)
 
 
+def _focus_gemini_via_gnome_or_wmctrl() -> bool:
+    """Fallback focus helpers for GNOME (Window Calls extension) and X11/XWayland (wmctrl)."""
+    # 1. Optional GNOME Shell Window Calls extension (org.gnome.Shell.Extensions.Windows)
+    try:
+        import json
+
+        import dbus
+
+        bus = dbus.SessionBus()
+        if bus.name_has_owner("org.gnome.Shell"):
+            obj = bus.get_object("org.gnome.Shell", "/org/gnome/Shell/Extensions/Windows")
+            iface = dbus.Interface(obj, "org.gnome.Shell.Extensions.Windows")
+            raw_list = str(iface.List())
+            windows = json.loads(raw_list)
+            for w in windows:
+                wm_class = str(w.get("wm_class") or "").lower()
+                title = str(w.get("title") or "").lower()
+                if "gemdesk" in wm_class or "gemdesk" in title:
+                    continue
+                is_gemini_class = "gemini.google.com" in wm_class or "chrome-gemini" in wm_class
+                is_browser = any(b in wm_class for b in ("chrome", "chromium", "brave", "edge", "vivaldi", "firefox"))
+                if is_gemini_class or (is_browser and re.search(r"\bgemini\b", title)):
+                    iface.Activate(dbus.UInt32(int(w["id"])))
+                    return True
+    except Exception:
+        pass
+
+    # 2. X11 / XWayland fallback via wmctrl (safe no-op if window isn't exposed to XWayland)
+    if shutil.which("wmctrl"):
+        try:
+            proc = subprocess.run(
+                ["wmctrl", "-lx"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=False,
+                env=clean_subprocess_env(),
+            )
+            if proc.returncode == 0:
+                for line in proc.stdout.splitlines():
+                    low = line.lower()
+                    if "gemdesk" in low:
+                        continue
+                    is_gemini_class = "gemini.google.com" in low or "chrome-gemini" in low
+                    is_browser = any(b in low for b in ("chrome", "chromium", "brave", "edge", "vivaldi", "firefox"))
+                    if is_gemini_class or (is_browser and re.search(r"\bgemini\b", low)):
+                        win_id = line.split()[0]
+                        act = subprocess.run(
+                            ["wmctrl", "-ia", win_id],
+                            timeout=2,
+                            check=False,
+                            env=clean_subprocess_env(),
+                        )
+                        if act.returncode == 0:
+                            return True
+        except Exception:
+            pass
+    return False
+
+
 def open_gemini_web(url: str = GEMINI_WEB_URL, *, focus_existing: bool = True) -> tuple[bool, str]:
     """Focus an existing Gemini Web window if open, otherwise launch a single PWA/app window."""
-    if focus_existing and focus_gemini_web_window():
+    if focus_existing and (focus_gemini_web_window() or _focus_gemini_via_gnome_or_wmctrl()):
         return True, "focused-existing"
 
     cmd = find_gemini_web_launcher(url)

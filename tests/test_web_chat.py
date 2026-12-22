@@ -86,13 +86,27 @@ class TestWebChat(unittest.TestCase):
     def test_open_gemini_web_spawns_when_no_existing_window(self) -> None:
         with (
             patch("gemdesk.web_chat.focus_gemini_web_window", return_value=False) as mock_focus,
+            patch("gemdesk.web_chat._focus_gemini_via_gnome_or_wmctrl", return_value=False) as mock_gnome,
             patch("gemdesk.web_chat.find_gemini_web_launcher", return_value=["flatpak", "run", "com.google.Chrome", f"--app={GEMINI_WEB_URL}"]),
             patch("subprocess.Popen") as mock_popen,
         ):
             ok, _ = open_gemini_web()
             self.assertTrue(ok)
             mock_focus.assert_called_once()
+            mock_gnome.assert_called_once()
             mock_popen.assert_called_once()
+
+    def test_open_gemini_web_uses_gnome_or_wmctrl_fallback(self) -> None:
+        with (
+            patch("gemdesk.web_chat.focus_gemini_web_window", return_value=False),
+            patch("gemdesk.web_chat._focus_gemini_via_gnome_or_wmctrl", return_value=True) as mock_gnome,
+            patch("subprocess.Popen") as mock_popen,
+        ):
+            ok, info = open_gemini_web()
+            self.assertTrue(ok)
+            self.assertEqual(info, "focused-existing")
+            mock_gnome.assert_called_once()
+            mock_popen.assert_not_called()
 
 
 if __name__ == "__main__":

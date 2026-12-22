@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from .config import clean_subprocess_env
+from .config import clean_subprocess_env, detect_desktop_environment
 
 
 TEXT_MAX_BYTES = 256 * 1024
@@ -160,14 +160,7 @@ def read_clipboard() -> dict[str, Any]:
     return {"kind": "empty"}
 
 
-def capture_screenshot(mode: str = "region") -> tuple[str | None, str]:
-    """Capture a screenshot with KDE Spectacle.
-
-    mode: 'region' | 'active' | 'full'
-    Returns (path_or_none, error_message).
-    """
-    if not command_exists("spectacle"):
-        return None, "spectacle n'est pas installé"
+def _capture_screenshot_spectacle(mode: str = "region") -> tuple[str | None, str]:
     flag = {"region": "-r", "active": "-a", "full": "-f"}.get(mode, "-r")
     fd = tempfile.NamedTemporaryFile(prefix="gemdesk-shot-", suffix=".png", delete=False)
     out_path = Path(fd.name)
@@ -198,6 +191,155 @@ def capture_screenshot(mode: str = "region") -> tuple[str | None, str]:
     except OSError as exc:
         out_path.unlink(missing_ok=True)
         return None, str(exc)
+
+
+def _capture_screenshot_gnome_cli(mode: str = "region") -> tuple[str | None, str]:
+    args = ["gnome-screenshot"]
+    if mode == "region":
+        args.append("-a")
+    elif mode == "active":
+        args.append("-w")
+    fd = tempfile.NamedTemporaryFile(prefix="gemdesk-shot-", suffix=".png", delete=False)
+    out_path = Path(fd.name)
+    fd.close()
+    out_path.unlink(missing_ok=True)
+    args.extend(["-f", str(out_path)])
+    try:
+        proc = subprocess.run(
+            args,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+            env=clean_subprocess_env(),
+        )
+        if proc.returncode != 0 or not out_path.exists() or out_path.stat().st_size == 0:
+            out_path.unlink(missing_ok=True)
+            return None, "Capture annulée"
+        return str(out_path), ""
+    except subprocess.TimeoutExpired:
+        out_path.unlink(missing_ok=True)
+        return None, "Délai de capture dépassé"
+    except OSError as exc:
+        out_path.unlink(missing_ok=True)
+        return None, str(exc)
+
+
+def _capture_screenshot_portal(mode: str = "region", timeout: float = 120.0) -> tuple[str | None, str]:
+    """Capture a screenshot via org.freedesktop.portal.Screenshot (GNOME Wayland / cross-desktop)."""
+    import os
+    import threading
+    import urllib.parse
+
+    try:
+        import dbus
+        import dbus.mainloop.glib
+        from gi.repository import GLib
+    except Exception:
+        return None, "Aucun outil de capture disponible (spectacle / gnome-screenshot / portal)"
+
+    done = threading.Event()
+    outcome: dict[str, Any] = {"code": 1, "uri": ""}
+    loop = None
+    bus = None
+
+    try:
+        ml = dbus.mainloop.glib.DBusGMainLoop()
+        bus = dbus.SessionBus(private=True, mainloop=ml)
+        if not bus.name_has_owner("org.freedesktop.portal.Desktop"):
+            return None, "Portail XDG indisponible pour la capture d'écran"
+
+        sender = bus.get_unique_name().lstrip(":").replace(".", "_")
+        token = f"gemdesk_shot_{os.getpid()}_{id(done)}"
+        req_path = f"/org/freedesktop/portal/desktop/request/{sender}/{token}"
+
+        def _on_response(response_code: int, results: dict[str, Any]) -> None:
+            outcome["code"] = int(response_code)
+            outcome["uri"] = str(results.get("uri", ""))
+            done.set()
+            if loop is not None:
+                loop.quit()
+
+        bus.add_signal_receiver(
+            _on_response,
+            signal_name="Response",
+            dbus_interface="org.freedesktop.portal.Request",
+            path=req_path,
+        )
+
+        default_ctx = GLib.MainContext.default()
+        acquired = default_ctx.acquire()
+        t = None
+        if acquired:
+            default_ctx.release()
+            loop = GLib.MainLoop()
+            t = threading.Thread(target=loop.run, daemon=True, name="gemdesk-portal-shot")
+            t.start()
+
+        portal = bus.get_object("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
+        iface = dbus.Interface(portal, "org.freedesktop.portal.Screenshot")
+        iface.Screenshot(
+            "",
+            {
+                "handle_token": token,
+                "interactive": dbus.Boolean(mode == "region"),
+            },
+        )
+        if not done.wait(timeout=timeout):
+            if loop is not None:
+                loop.quit()
+            return None, "Délai de capture dépassé"
+        if loop is not None:
+            loop.quit()
+        if t is not None:
+            t.join(timeout=0.3)
+
+        if outcome["code"] != 0 or not outcome["uri"]:
+            return None, "Capture annulée"
+
+        parsed = urllib.parse.urlparse(outcome["uri"])
+        if parsed.scheme != "file":
+            return None, f"URI de capture non gérée : {outcome['uri']}"
+        src = Path(urllib.parse.unquote(parsed.path))
+        if not src.is_file() or src.stat().st_size == 0:
+            return None, "Fichier de capture introuvable"
+        fd = tempfile.NamedTemporaryFile(prefix="gemdesk-shot-", suffix=src.suffix or ".png", delete=False)
+        dst = Path(fd.name)
+        fd.close()
+        shutil.copy2(src, dst)
+        return str(dst), ""
+    except Exception as exc:
+        return None, f"Capture échouée : {exc}"
+    finally:
+        if loop is not None:
+            try:
+                loop.quit()
+            except Exception:
+                pass
+        if bus is not None:
+            try:
+                bus.close()
+            except Exception:
+                pass
+
+
+def capture_screenshot(mode: str = "region") -> tuple[str | None, str]:
+    """Capture a screenshot across KDE (Spectacle) and GNOME/Wayland (gnome-screenshot / XDG Portal).
+
+    mode: 'region' | 'active' | 'full'
+    Returns (path_or_none, error_message).
+    """
+    desktop = detect_desktop_environment()
+    if desktop == "kde" and command_exists("spectacle"):
+        return _capture_screenshot_spectacle(mode)
+    if command_exists("gnome-screenshot"):
+        return _capture_screenshot_gnome_cli(mode)
+    path, err = _capture_screenshot_portal(mode)
+    if path is not None or err == "Capture annulée":
+        return path, err
+    if command_exists("spectacle"):
+        return _capture_screenshot_spectacle(mode)
+    return None, err
 
 
 class VoiceRecorder:

@@ -167,23 +167,87 @@ def _luminance(hex_color: str) -> float:
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
+def detect_desktop_environment() -> str:
+    """Return normalized desktop environment: 'kde' | 'gnome' | 'other'."""
+    raw = f"{os.environ.get('XDG_CURRENT_DESKTOP', '')} {os.environ.get('DESKTOP_SESSION', '')}".lower()
+    if "kde" in raw or "plasma" in raw:
+        return "kde"
+    if "gnome" in raw or "ubuntu" in raw or "pop" in raw:
+        return "gnome"
+    return "other"
+
+
+def detect_portal_prefers_dark() -> bool | None:
+    """Query XDG Desktop Portal (then gsettings) for dark/light preference.
+
+    Returns True (dark), False (light), or None (unknown).
+    """
+    try:
+        import dbus
+
+        bus = dbus.SessionBus()
+        if bus.name_has_owner("org.freedesktop.portal.Desktop"):
+            portal = bus.get_object("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
+            val = portal.ReadOne(
+                "org.freedesktop.appearance",
+                "color-scheme",
+                dbus_interface="org.freedesktop.portal.Settings",
+            )
+            code = int(val)
+            if code == 1:
+                return True
+            if code == 2:
+                return False
+    except Exception:
+        pass
+
+    try:
+        import shutil
+        import subprocess
+
+        if shutil.which("gsettings"):
+            proc = subprocess.run(
+                ["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=False,
+                env=clean_subprocess_env(),
+            )
+            if proc.returncode == 0:
+                out = proc.stdout.strip().lower()
+                if "prefer-dark" in out:
+                    return True
+                if "prefer-light" in out or out == "'default'":
+                    return False
+    except Exception:
+        pass
+    return None
+
+
 def load_kde_palette(kdeglobals_path: Path | None = None) -> dict[str, Any]:
-    """Read KDE Plasma's kdeglobals colors and return a cohesive Breeze-style palette."""
+    """Read KDE Plasma's kdeglobals (or XDG Portal / GNOME theme) and return a cohesive palette."""
     path = kdeglobals_path or (xdg_config_home() / "kdeglobals")
+    has_kdeglobals = path.exists()
     cp = configparser.ConfigParser(interpolation=None)
-    if path.exists():
+    if has_kdeglobals:
         try:
             cp.read(path, encoding="utf-8")
         except configparser.Error:
-            pass
+            has_kdeglobals = False
 
     def get(section: str, key: str, fallback: str) -> str:
         if cp.has_section(section) and cp.has_option(section, key):
             return _rgb_to_hex(cp.get(section, key), fallback)
         return fallback
 
-    window_bg = get("Colors:Window", "BackgroundNormal", "#202329")
-    is_dark = _luminance(window_bg) < 0.5
+    if has_kdeglobals and cp.has_section("Colors:Window"):
+        window_bg = get("Colors:Window", "BackgroundNormal", "#202329")
+        is_dark = _luminance(window_bg) < 0.5
+    else:
+        portal_dark = detect_portal_prefers_dark()
+        is_dark = True if portal_dark is None else portal_dark
+        window_bg = "#11141a" if is_dark else "#f6f5f4"
 
     if is_dark:
         # Deep neutral dark hierarchy (GitHub/VS Code Dark inspired) so cards stay

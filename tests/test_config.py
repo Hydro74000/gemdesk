@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gemdesk.config import Settings, add_recent_project, load_kde_palette, load_settings, save_settings
+from gemdesk.config import Settings, add_recent_project, detect_desktop_environment, load_kde_palette, load_settings, save_settings
 
 
 class TestConfig(unittest.TestCase):
@@ -46,6 +46,27 @@ class TestConfig(unittest.TestCase):
             pal = load_kde_palette(kdeglobals)
             self.assertFalse(pal["isDark"])
             self.assertEqual(pal["windowBg"], "#eff0f1")
+
+    def test_detect_desktop_and_portal_theme_fallback(self) -> None:
+        import os
+        from unittest import mock
+
+        with mock.patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "GNOME", "DESKTOP_SESSION": "gnome"}, clear=False):
+            self.assertEqual(detect_desktop_environment(), "gnome")
+        with mock.patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "KDE", "DESKTOP_SESSION": "plasma"}, clear=False):
+            self.assertEqual(detect_desktop_environment(), "kde")
+        with mock.patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "sway", "DESKTOP_SESSION": "sway"}, clear=False):
+            self.assertEqual(detect_desktop_environment(), "other")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "no_kdeglobals"
+            with mock.patch("gemdesk.config.detect_portal_prefers_dark", return_value=False):
+                pal = load_kde_palette(missing)
+                self.assertFalse(pal["isDark"])
+            with mock.patch("gemdesk.config.detect_portal_prefers_dark", return_value=True):
+                pal = load_kde_palette(missing)
+                self.assertTrue(pal["isDark"])
+                self.assertEqual(pal["card"], "#161a22")
 
 
 if __name__ == "__main__":

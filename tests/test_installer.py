@@ -88,6 +88,20 @@ class TestInstaller(unittest.TestCase):
             self.assertFalse(st["installed"])
             self.assertTrue(st["staleLauncher"])
 
+    def test_gnome_checks_only_cross_desktop_items(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            st = check_integrations_status(
+                data_home=root / "share",
+                config_home=root / "config",
+                bin_dir=root / "bin",
+                desktop="gnome",
+            )
+            self.assertFalse(st["installed"])
+            self.assertEqual(st["desktop"], "gnome")
+            self.assertEqual(len(st["missing"]), 6)
+            self.assertFalse(any("KRunner" in m or "Dolphin" in m or "Plasmoid" in m for m in st["missing"]))
+
 
 if __name__ == "__main__":
     unittest.main()
