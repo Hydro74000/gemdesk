@@ -97,6 +97,14 @@ class Settings:
     krunner_prefix: str = "gem"
     hud_shortcut_hint: str = "Meta+Shift+G"
     hud_new_shortcut_hint: str = "Meta+Ctrl+G"
+    dictation_shortcut_hint: str = "Meta+Alt+D"
+    dictation_edit_shortcut_hint: str = "Meta+Alt+E"
+    dictation_backend: str = "gemini"   # "gemini" (default) | "whisper" (opt-in, not bundled)
+    dictation_cleanup: bool = True
+    dictation_language: str = "auto"    # "auto" | language code
+    dictation_auto_paste: bool = True
+    whisper_command: str = ""           # optional custom path/binary for whisper-cli/whisper
+    whisper_model: str = "base"         # tiny | base | small | medium | large-v3-turbo | /path/to.bin
     audio_sample_rate: int = 16000
     recent_projects: list[str] = field(default_factory=list)
     show_thinking_expanded: bool = False
@@ -141,6 +149,15 @@ class Settings:
         if "update_channel" in filtered:
             ch = str(filtered["update_channel"]).strip().lower()
             filtered["update_channel"] = ch if ch in ("auto", "stable", "unstable") else "auto"
+        if "dictation_backend" in filtered:
+            db = str(filtered["dictation_backend"]).strip().lower()
+            filtered["dictation_backend"] = db if db in ("gemini", "whisper") else "gemini"
+        if "dictation_language" in filtered:
+            dl = str(filtered["dictation_language"]).strip()
+            filtered["dictation_language"] = dl if dl else "auto"
+        if "whisper_model" in filtered:
+            wm = str(filtered["whisper_model"]).strip()
+            filtered["whisper_model"] = wm if wm else "base"
         if "ui_zoom" in filtered:
             try:
                 filtered["ui_zoom"] = max(75, min(150, int(filtered["ui_zoom"])))

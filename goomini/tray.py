@@ -93,6 +93,16 @@ class GoominiTray:
         menu.addAction(act_clip)
         self._act_clip = act_clip
 
+        act_dictate = QAction("", menu)
+        act_dictate.triggered.connect(lambda: self._controller.toggleDictation("dictate"))
+        menu.addAction(act_dictate)
+        self._act_dictate = act_dictate
+
+        act_dictate_edit = QAction("", menu)
+        act_dictate_edit.triggered.connect(lambda: self._controller.toggleDictation("edit"))
+        menu.addAction(act_dictate_edit)
+        self._act_dictate_edit = act_dictate_edit
+
         act_usage = QAction("", menu)
         act_usage.triggered.connect(self._controller.refreshUsage)
         menu.addAction(act_usage)
@@ -162,6 +172,8 @@ class GoominiTray:
         self._act_new.setText(tr("tray.new_conv"))
         self._act_shot.setText(tr("tray.shot"))
         self._act_clip.setText(tr("tray.clip"))
+        self._act_dictate.setText(tr("tray.dictate"))
+        self._act_dictate_edit.setText(tr("tray.dictate_edit"))
         self._act_usage.setText(tr("tray.refresh_usage"))
         self._act_update.setText(tr("tray.update_agy"))
         self._act_check_app.setText(tr("tray.check_updates"))

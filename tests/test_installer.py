@@ -100,8 +100,8 @@ class TestInstaller(unittest.TestCase):
             )
             self.assertFalse(st["installed"])
             self.assertEqual(st["desktop"], "gnome")
-            # 6 cross-desktop artifacts + 3 Nautilus scripts
-            self.assertEqual(len(st["missing"]), 9)
+            # 8 cross-desktop artifacts (incl. dictate & dictate-edit) + 3 Nautilus scripts
+            self.assertEqual(len(st["missing"]), 11)
             self.assertFalse(any("KRunner" in m or "Dolphin" in m or "Plasmoid" in m for m in st["missing"]))
             self.assertTrue(any("Nautilus" in m for m in st["missing"]))
 
@@ -167,11 +167,15 @@ class TestInstaller(unittest.TestCase):
             self.assertTrue(ok)
             self.assertTrue(any("<Super><Shift>g" in c for c in fake_calls))
             self.assertTrue(any("<Super><Control>g" in c for c in fake_calls))
+            self.assertTrue(any("<Super><Alt>d" in c for c in fake_calls))
+            self.assertTrue(any("<Super><Alt>e" in c for c in fake_calls))
             final_cmd = fake_calls[-1]
             self.assertEqual(final_cmd[2], "org.gnome.settings-daemon.plugins.media-keys")
             self.assertIn("custom0", final_cmd[4])
             self.assertIn("goomini-hud", final_cmd[4])
             self.assertIn("goomini-hud-new", final_cmd[4])
+            self.assertIn("goomini-dictate", final_cmd[4])
+            self.assertIn("goomini-dictate-edit", final_cmd[4])
 
 
 if __name__ == "__main__":

@@ -17,6 +17,8 @@ GNOME_CUSTOM_KB_SCHEMA = "org.gnome.settings-daemon.plugins.media-keys.custom-ke
 GNOME_KB_BASE = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings"
 GNOME_KB_HUD_PATH = f"{GNOME_KB_BASE}/goomini-hud/"
 GNOME_KB_HUD_NEW_PATH = f"{GNOME_KB_BASE}/goomini-hud-new/"
+GNOME_KB_DICTATE_PATH = f"{GNOME_KB_BASE}/goomini-dictate/"
+GNOME_KB_DICTATE_EDIT_PATH = f"{GNOME_KB_BASE}/goomini-dictate-edit/"
 NAUTILUS_SCRIPTS = (
     "Envoyer vers Goomini",
     "Analyser avec Goomini",
@@ -78,10 +80,15 @@ def register_gnome_keybindings(launcher_path: Path, *, env: dict[str, str] | Non
         if cur.returncode != 0:
             return False, (cur.stderr or cur.stdout).strip() or "schema GNOME indisponible"
 
-        merged = merge_custom_keybindings(cur.stdout, [GNOME_KB_HUD_PATH, GNOME_KB_HUD_NEW_PATH])
+        merged = merge_custom_keybindings(
+            cur.stdout,
+            [GNOME_KB_HUD_PATH, GNOME_KB_HUD_NEW_PATH, GNOME_KB_DICTATE_PATH, GNOME_KB_DICTATE_EDIT_PATH],
+        )
         specs = (
             (GNOME_KB_HUD_PATH, "Goomini HUD", f"{launcher_path} --toggle-hud", "<Super><Shift>g"),
             (GNOME_KB_HUD_NEW_PATH, "Goomini HUD (Nouvelle)", f"{launcher_path} --toggle-hud-new", "<Super><Control>g"),
+            (GNOME_KB_DICTATE_PATH, "Goomini Dictée (partout)", f"{launcher_path} --dictate", "<Super><Alt>d"),
+            (GNOME_KB_DICTATE_EDIT_PATH, "Goomini Édition vocale", f"{launcher_path} --dictate-edit", "<Super><Alt>e"),
         )
         for path, name, command, binding in specs:
             schema_path = f"{GNOME_CUSTOM_KB_SCHEMA}:{path}"
@@ -107,7 +114,7 @@ def register_gnome_keybindings(launcher_path: Path, *, env: dict[str, str] | Non
         )
         if upd.returncode != 0:
             return False, (upd.stderr or upd.stdout).strip() or "échec mise à jour custom-keybindings"
-        return True, "Raccourcis GNOME enregistrés (<Super><Shift>g / <Super><Control>g)."
+        return True, "Raccourcis GNOME enregistrés (<Super><Shift>g / <Super><Control>g / <Super><Alt>d / <Super><Alt>e)."
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, str(exc)
 
@@ -137,6 +144,8 @@ def expected_files() -> list[tuple[str, Path]]:
         ("Application menu KDE", data / "applications" / "org.goomini.desktop"),
         ("Raccourci HUD", data / "applications" / "org.goomini.hud.desktop"),
         ("Raccourci HUD (Nouvelle)", data / "applications" / "org.goomini.hud-new.desktop"),
+        ("Raccourci Dictée vocale", data / "applications" / "org.goomini.dictate.desktop"),
+        ("Raccourci Édition vocale", data / "applications" / "org.goomini.dictate-edit.desktop"),
         ("Plugin KRunner", data / "krunner" / "dbusplugins" / "plasma-runner-goomini.desktop"),
         ("Menu Dolphin (Fichiers)", data / "kio" / "servicemenus" / "goomini-servicemenu.desktop"),
         ("Menu Dolphin (Dossiers)", data / "kio" / "servicemenus" / "goomini-project-servicemenu.desktop"),
@@ -165,6 +174,8 @@ def check_integrations_status(
         ("Application menu", data / "applications" / "org.goomini.desktop", False),
         ("Raccourci HUD", data / "applications" / "org.goomini.hud.desktop", False),
         ("Raccourci HUD (Nouvelle)", data / "applications" / "org.goomini.hud-new.desktop", False),
+        ("Raccourci Dictée vocale", data / "applications" / "org.goomini.dictate.desktop", False),
+        ("Raccourci Édition vocale", data / "applications" / "org.goomini.dictate-edit.desktop", False),
         ("Service systemd --user", cfg / "systemd" / "user" / "goomini.service", False),
     ]
     if is_kde:
@@ -272,8 +283,14 @@ def install_integrations(
             data / "icons" / "hicolor" / "scalable" / "apps" / "org.goomini.svg",
         )
 
-        # 3. Desktop entries (main + HUD + HUD new)
-        for name in ("org.goomini.desktop", "org.goomini.hud.desktop", "org.goomini.hud-new.desktop"):
+        # 3. Desktop entries (main + HUD + HUD new + Quick Write dictation)
+        for name in (
+            "org.goomini.desktop",
+            "org.goomini.hud.desktop",
+            "org.goomini.hud-new.desktop",
+            "org.goomini.dictate.desktop",
+            "org.goomini.dictate-edit.desktop",
+        ):
             shutil.copy2(integ / "desktop" / name, data / "applications" / name)
 
         # 4. systemd --user service

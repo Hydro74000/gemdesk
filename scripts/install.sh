@@ -29,10 +29,12 @@ ln -sf "$ROOT_DIR/bin/goomini" "$BIN_DIR/goomini"
 # 2. App icon
 cp "$ROOT_DIR/integrations/icons/org.goomini.svg" "$XDG_DATA_HOME/icons/hicolor/scalable/apps/org.goomini.svg"
 
-# 3. Desktop entries (main app + HUD global shortcut helpers)
+# 3. Desktop entries (main app + HUD & Quick Write dictation global shortcut helpers)
 cp "$ROOT_DIR/integrations/desktop/org.goomini.desktop" "$XDG_DATA_HOME/applications/org.goomini.desktop"
 cp "$ROOT_DIR/integrations/desktop/org.goomini.hud.desktop" "$XDG_DATA_HOME/applications/org.goomini.hud.desktop"
 cp "$ROOT_DIR/integrations/desktop/org.goomini.hud-new.desktop" "$XDG_DATA_HOME/applications/org.goomini.hud-new.desktop"
+cp "$ROOT_DIR/integrations/desktop/org.goomini.dictate.desktop" "$XDG_DATA_HOME/applications/org.goomini.dictate.desktop"
+cp "$ROOT_DIR/integrations/desktop/org.goomini.dictate-edit.desktop" "$XDG_DATA_HOME/applications/org.goomini.dictate-edit.desktop"
 
 # 4. systemd --user background service
 cp "$ROOT_DIR/integrations/systemd/goomini.service" "$XDG_CONFIG_HOME/systemd/user/goomini.service"

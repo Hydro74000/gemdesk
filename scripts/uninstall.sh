@@ -16,6 +16,8 @@ rm -f \
   "$XDG_DATA_HOME/applications/org.goomini.desktop" \
   "$XDG_DATA_HOME/applications/org.goomini.hud.desktop" \
   "$XDG_DATA_HOME/applications/org.goomini.hud-new.desktop" \
+  "$XDG_DATA_HOME/applications/org.goomini.dictate.desktop" \
+  "$XDG_DATA_HOME/applications/org.goomini.dictate-edit.desktop" \
   "$XDG_DATA_HOME/icons/hicolor/scalable/apps/org.goomini.svg" \
   "$XDG_DATA_HOME/krunner/dbusplugins/plasma-runner-goomini.desktop" \
   "$XDG_DATA_HOME/kio/servicemenus/goomini-servicemenu.desktop" \
@@ -27,7 +29,7 @@ rm -rf "$XDG_DATA_HOME/nautilus/scripts/Goomini"
 # Clean GNOME custom keybindings registered by Goomini (preserve all user shortcuts)
 if command -v gsettings >/dev/null 2>&1; then
   CUR="$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings 2>/dev/null || true)"
-  if [ -n "$CUR" ] && [[ "$CUR" == *goomini-hud* ]]; then
+  if [ -n "$CUR" ] && { [[ "$CUR" == *goomini-hud* ]] || [[ "$CUR" == *goomini-dictate* ]]; }; then
     UPDATED="$(python3 - "$CUR" <<'PY'
 import ast, sys
 raw = sys.argv[1].strip()
@@ -40,6 +42,8 @@ except Exception:
 drop = {
     "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/goomini-hud/",
     "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/goomini-hud-new/",
+    "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/goomini-dictate/",
+    "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/goomini-dictate-edit/",
 }
 kept = [x for x in items if x not in drop]
 print("@as []" if not kept else "[" + ", ".join(repr(x) for x in kept) + "]")

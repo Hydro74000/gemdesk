@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Goomini Édition vocale de sélection
+Comment=Modifier le texte sélectionné par la voix (Goomini)
+Exec=goomini --dictate-edit
+Icon=org.goomini
+Terminal=false
+Type=Application
+NoDisplay=true
+X-KDE-Shortcuts=Meta+Alt+E

@@ -290,6 +290,14 @@ class GoominiDBusHost(QObject):
                     host._dispatchSignal.emit("capture_and_ask", ())
 
                 @dbus.service.method(DBUS_SERVICE, in_signature="", out_signature="")
+                def ToggleDictation(self) -> None:
+                    host._dispatchSignal.emit("toggle_dictation", ())
+
+                @dbus.service.method(DBUS_SERVICE, in_signature="", out_signature="")
+                def ToggleDictationEdit(self) -> None:
+                    host._dispatchSignal.emit("toggle_dictation_edit", ())
+
+                @dbus.service.method(DBUS_SERVICE, in_signature="", out_signature="")
                 def Quit(self) -> None:
                     host._dispatchSignal.emit("quit", ())
 

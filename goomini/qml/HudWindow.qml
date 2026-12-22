@@ -437,10 +437,22 @@ Window {
                 ToolButton {
                     implicitWidth: 32
                     implicitHeight: 30
-                    readonly property bool recActive: backend.isRecording && backend.recordingTarget === "hud"
+                    readonly property bool recActive: (backend.isRecording && backend.recordingTarget === "hud")
+                        || (backend.dictationState === "recording" && backend.dictationMode === "in_app_hud")
                     ToolTip.visible: hovered
-                    ToolTip.text: backend.i18n["common.voice"]
-                    onClicked: backend.toggleVoiceRecording("hud")
+                    ToolTip.text: backend.i18n["composer.voice_tooltip"]
+                    onClicked: {
+                        if (backend.isRecording && backend.recordingTarget === "hud") {
+                            backend.toggleVoiceRecording("hud")
+                        } else {
+                            backend.toggleDictation("in_app_hud")
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        onClicked: backend.toggleVoiceRecording("hud")
+                    }
                     contentItem: Item {
                         IconGlyph {
                             anchors.centerIn: parent

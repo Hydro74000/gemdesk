@@ -41,6 +41,19 @@ from .desktop_helpers import (
     read_clipboard,
     read_clipboard_image,
 )
+from .dictation import (
+    WHISPER_MODELS,
+    WHISPER_MODEL_SIZES,
+    build_cleanup_prompt,
+    build_dictation_prompt,
+    clean_transcript_output,
+    copy_and_paste_text,
+    detect_injection_backend,
+    detect_whisper_backend,
+    download_whisper_model,
+    read_selected_text,
+    transcribe_with_whisper,
+)
 from .installer import check_integrations_status, install_integrations
 from .i18n import I18n
 from .markdown_fmt import markdown_to_qt_html
@@ -105,6 +118,9 @@ class GoominiController(QObject):
     _updateCheckDoneSignal = Signal(object, bool, str)
     _updateProgressSignal = Signal(int)
     _updateInstallDoneSignal = Signal(bool, str)
+    _dictationDoneSignal = Signal(bool, str, str, str)  # ok, text, mode, error
+    _whisperDlProgressSignal = Signal(int, str)
+    _whisperDlDoneSignal = Signal(bool, str)
 
     # Public QML property signals
     busyChanged = Signal()
@@ -141,6 +157,9 @@ class GoominiController(QObject):
     requestRestart = Signal()
     tierNameChanged = Signal()
     queueChanged = Signal()
+    dictationStateChanged = Signal()
+    requestShowDictationPill = Signal()
+    requestHideDictationPill = Signal()
     errorToast = Signal(str, str)
 
     def __init__(self, settings: Settings | None = None, parent: QObject | None = None) -> None:
@@ -225,6 +244,27 @@ class GoominiController(QObject):
         self._rec_timer.setInterval(1000)
         self._rec_timer.timeout.connect(self._on_rec_tick)
 
+        # Quick Write / Voice dictation state
+        self._dictation_recorder = VoiceRecorder(sample_rate=self._settings.audio_sample_rate)
+        self._dictation_state = "idle"      # idle | recording | processing | done | error
+        self._dictation_mode = "dictate"    # dictate | edit | in_app | in_app_hud
+        self._dictation_seconds = 0
+        self._dictation_message = ""
+        self._dictation_selection = ""
+        self._dictation_timer = QTimer(self)
+        self._dictation_timer.setInterval(1000)
+        self._dictation_timer.timeout.connect(self._on_dictation_tick)
+        self._dictation_hide_timer = QTimer(self)
+        self._dictation_hide_timer.setSingleShot(True)
+        self._dictation_hide_timer.timeout.connect(self._hide_dictation_pill)
+        self._dictation_lock = threading.Lock()
+        self._dictation_buffers: dict[str, list[str]] = {}
+        self._dictation_status_map: dict[str, Any] = {}
+        self._whisper_downloading = False
+        self._whisper_download_progress = 0
+        self._whisper_download_status = ""
+        self._refresh_dictation_status_cache()
+
         # HUD state
         self._hud_busy = False
         self._hud_expanded = False
@@ -268,6 +308,9 @@ class GoominiController(QObject):
         self._updateCheckDoneSignal.connect(self._handle_update_check_done)
         self._updateProgressSignal.connect(self._handle_update_progress)
         self._updateInstallDoneSignal.connect(self._handle_update_install_done)
+        self._dictationDoneSignal.connect(self._handle_dictation_done)
+        self._whisperDlProgressSignal.connect(self._handle_whisper_dl_progress)
+        self._whisperDlDoneSignal.connect(self._handle_whisper_dl_done)
 
         # Periodic usage refresh timer
         self._usage_timer = QTimer(self)
@@ -296,12 +339,37 @@ class GoominiController(QObject):
 
         self._main_window_active = False
 
+    def _on_acp_update_raw(self, sid: str, upd: dict[str, Any]) -> None:
+        with self._dictation_lock:
+            buf = self._dictation_buffers.get(sid)
+        if buf is not None:
+            if str(upd.get("sessionUpdate", "")) == "agent_message_chunk":
+                content = upd.get("content") or {}
+                text = str(content.get("text", "")) if isinstance(content, dict) else ""
+                if text:
+                    with self._dictation_lock:
+                        buf.append(text)
+            return
+        self._acpUpdateReceived.emit(sid, upd)
+
+    def _on_acp_permission_raw(self, rid: Any, params: dict[str, Any]) -> None:
+        sid = str(params.get("sessionId", ""))
+        with self._dictation_lock:
+            is_dict = sid in self._dictation_buffers
+        if is_dict:
+            try:
+                self._acp.reply_permission(rid, None)
+            except AcpError:
+                pass
+            return
+        self._acpPermissionReceived.emit(rid, params)
+
     def _make_acp_client(self) -> AcpClient:
         return AcpClient(
             agy_binary=self._settings.agy_binary,
             sandbox=self._settings.sandbox,
-            on_update=lambda sid, upd: self._acpUpdateReceived.emit(sid, upd),
-            on_permission=lambda rid, params: self._acpPermissionReceived.emit(rid, params),
+            on_update=self._on_acp_update_raw,
+            on_permission=self._on_acp_permission_raw,
             on_stderr=lambda line: self._acpErrorLog.emit(line),
             on_exit=lambda code: self._acpExited.emit(code),
         )
@@ -2834,6 +2902,8 @@ class GoominiController(QObject):
                 self.languageChanged.emit()
         if self._settings.theme_mode != old_theme_mode:
             self.reloadTheme()
+        self._refresh_dictation_status_cache()
+        self.dictationStateChanged.emit()
         self.settingsChanged.emit()
         if self._settings.sandbox != old_sandbox:
             self.reconnect()
@@ -2952,3 +3022,348 @@ class GoominiController(QObject):
         elif match_id.startswith("conv:"):
             self.requestShowMain.emit()
             self.openConversation(match_id[5:])
+
+    # ── Quick Write / Voice dictation (Gemini default, Whisper opt-in) ────
+
+    def _refresh_dictation_status_cache(self) -> None:
+        whisper_info = detect_whisper_backend(self._settings.whisper_command)
+        inj_info = detect_injection_backend()
+        model_options = [
+            {"id": m, "label": f"{m} ({WHISPER_MODEL_SIZES.get(m, '')})", "downloaded": m in whisper_info["models"]}
+            for m in WHISPER_MODELS
+        ]
+        self._dictation_status_map = {
+            "whisper": whisper_info,
+            "injection": inj_info,
+            "models": model_options,
+        }
+
+    @Property(str, notify=dictationStateChanged)
+    def dictationState(self) -> str:
+        return self._dictation_state
+
+    @Property(str, notify=dictationStateChanged)
+    def dictationMode(self) -> str:
+        return self._dictation_mode
+
+    @Property(int, notify=dictationStateChanged)
+    def dictationSeconds(self) -> int:
+        return self._dictation_seconds
+
+    @Property(str, notify=dictationStateChanged)
+    def dictationMessage(self) -> str:
+        return self._dictation_message
+
+    @Property(bool, notify=dictationStateChanged)
+    def dictationHasSelection(self) -> bool:
+        return bool(self._dictation_selection.strip())
+
+    @Property(str, notify=dictationStateChanged)
+    def dictationBackendLabel(self) -> str:
+        return "Whisper" if self._settings.dictation_backend == "whisper" else "Gemini"
+
+    @Property("QVariantMap", notify=dictationStateChanged)
+    def dictationStatusMap(self) -> dict[str, Any]:
+        return self._dictation_status_map
+
+    @Property(bool, notify=dictationStateChanged)
+    def whisperDownloading(self) -> bool:
+        return self._whisper_downloading
+
+    @Property(int, notify=dictationStateChanged)
+    def whisperDownloadProgress(self) -> int:
+        return self._whisper_download_progress
+
+    @Property(str, notify=dictationStateChanged)
+    def whisperDownloadStatus(self) -> str:
+        return self._whisper_download_status
+
+    @Slot()
+    def refreshDictationStatus(self) -> None:
+        self._refresh_dictation_status_cache()
+        self.dictationStateChanged.emit()
+
+    @Slot(str)
+    def downloadWhisperModel(self, model_name: str = "base") -> None:
+        if self._whisper_downloading:
+            return
+        self._whisper_downloading = True
+        self._whisper_download_progress = 0
+        self._whisper_download_status = self._i18n.tr("dictation.whisper_downloading", model=model_name)
+        self.dictationStateChanged.emit()
+
+        def worker() -> None:
+            ok, msg = download_whisper_model(
+                model_name,
+                on_progress=lambda pct, info: self._whisperDlProgressSignal.emit(pct, info),
+            )
+            self._whisperDlDoneSignal.emit(ok, msg)
+
+        threading.Thread(target=worker, daemon=True, name="goomini-whisper-dl").start()
+
+    @Slot(int, str)
+    def _handle_whisper_dl_progress(self, pct: int, info: str) -> None:
+        self._whisper_download_progress = pct
+        self._whisper_download_status = f"{pct}% · {info}" if info else f"{pct}%"
+        self.dictationStateChanged.emit()
+
+    @Slot(bool, str)
+    def _handle_whisper_dl_done(self, ok: bool, msg: str) -> None:
+        self._whisper_downloading = False
+        if ok:
+            self._whisper_download_progress = 100
+            self._whisper_download_status = self._i18n.tr("dictation.whisper_downloaded")
+        else:
+            self._whisper_download_progress = 0
+            self._whisper_download_status = msg
+        self._refresh_dictation_status_cache()
+        self.dictationStateChanged.emit()
+
+    def _on_dictation_tick(self) -> None:
+        self._dictation_seconds += 1
+        self.dictationStateChanged.emit()
+
+    def _hide_dictation_pill(self) -> None:
+        if self._dictation_state in ("done", "error", "idle"):
+            self._dictation_state = "idle"
+            self._dictation_message = ""
+            self.dictationStateChanged.emit()
+            self.requestHideDictationPill.emit()
+
+    @Slot(str)
+    def toggleDictation(self, mode: str = "dictate") -> None:
+        """Toggle Quick Write dictation.
+
+        mode: 'dictate' (global insert at cursor), 'edit' (rewrite selection),
+              'in_app' (insert into main prompt input), 'in_app_hud' (insert into HUD prompt input).
+        """
+        norm_mode = mode if mode in ("dictate", "edit", "in_app", "in_app_hud") else "dictate"
+        if self._dictation_state == "processing":
+            return
+        if self._dictation_state == "recording":
+            self._stop_and_transcribe_dictation()
+            return
+
+        # Stop any raw audio-attachment recording to avoid microphone conflicts
+        if self._recording:
+            self.cancelVoiceRecording()
+
+        self._dictation_hide_timer.stop()
+        selection = ""
+        if norm_mode == "edit":
+            selection = read_selected_text()
+            if not selection.strip():
+                self._dictation_mode = norm_mode
+                self._dictation_state = "error"
+                self._dictation_message = self._i18n.tr("dictation.no_selection")
+                self.dictationStateChanged.emit()
+                self.requestShowDictationPill.emit()
+                self._dictation_hide_timer.start(2600)
+                return
+
+        self._dictation_mode = norm_mode
+        self._dictation_selection = selection
+        self._dictation_recorder.sample_rate = self._settings.audio_sample_rate
+        ok, err = self._dictation_recorder.start()
+        if not ok:
+            self._dictation_state = "error"
+            self._dictation_message = err or self._i18n.tr("dictation.mic_unavailable")
+            self.dictationStateChanged.emit()
+            self.requestShowDictationPill.emit()
+            self._dictation_hide_timer.start(3000)
+            return
+
+        self._dictation_state = "recording"
+        self._dictation_seconds = 0
+        self._dictation_message = (
+            self._i18n.tr("dictation.editing_selection") if norm_mode == "edit"
+            else self._i18n.tr("dictation.listening")
+        )
+        self._dictation_timer.start()
+        self.dictationStateChanged.emit()
+        self.requestShowDictationPill.emit()
+
+    @Slot()
+    def cancelDictation(self) -> None:
+        self._dictation_timer.stop()
+        self._dictation_hide_timer.stop()
+        if self._dictation_state == "recording":
+            self._dictation_recorder.cancel()
+        self._dictation_state = "idle"
+        self._dictation_seconds = 0
+        self._dictation_message = ""
+        self._dictation_selection = ""
+        self.dictationStateChanged.emit()
+        self.requestHideDictationPill.emit()
+
+    def _run_ephemeral_acp_prompt(self, blocks: list[dict[str, Any]], timeout: float = 90.0) -> tuple[bool, str, str]:
+        if not self._connected or not self._acp.initialized:
+            return False, "", self._i18n.tr("dictation.not_connected")
+        sid = ""
+        cwd = str(Path.home())
+        try:
+            res = self._acp.session_new(cwd, timeout=25.0)
+            sid = str(res.get("sessionId") or "")
+            if not sid:
+                return False, "", self._i18n.tr("dictation.session_failed")
+            self._deleted_session_ids.add(sid)
+            with self._dictation_lock:
+                self._dictation_buffers[sid] = []
+            # Best effort: keep ephemeral dictation fast
+            try:
+                self._acp.session_set_config_option(sid, "thought_level", "low", timeout=5.0)
+            except AcpError:
+                pass
+            self._acp.session_prompt(sid, blocks, timeout=timeout)
+            with self._dictation_lock:
+                chunks = self._dictation_buffers.pop(sid, [])
+            text = clean_transcript_output("".join(chunks))
+            if not text:
+                return False, "", self._i18n.tr("dictation.empty_result")
+            return True, text, ""
+        except AcpError as exc:
+            return False, "", str(exc)
+        finally:
+            if sid:
+                with self._dictation_lock:
+                    self._dictation_buffers.pop(sid, None)
+                try:
+                    self._acp.session_close(sid, timeout=5.0)
+                except AcpError:
+                    pass
+                # Clean the ephemeral session from disk so it never clutters history
+                threading.Thread(
+                    target=delete_conversation,
+                    args=(sid, self._settings.agy_binary),
+                    daemon=True,
+                    name="goomini-dict-clean",
+                ).start()
+
+    def _stop_and_transcribe_dictation(self) -> None:
+        self._dictation_timer.stop()
+        wav_path = self._dictation_recorder.stop()
+        mode = self._dictation_mode
+        selection = self._dictation_selection
+        self._dictation_seconds = 0
+        if not wav_path:
+            self._dictation_state = "error"
+            self._dictation_message = self._i18n.tr("dictation.empty_audio")
+            self.dictationStateChanged.emit()
+            self._dictation_hide_timer.start(2200)
+            return
+
+        self._dictation_state = "processing"
+        self._dictation_message = self._i18n.tr("dictation.transcribing", backend=self.dictationBackendLabel)
+        self.dictationStateChanged.emit()
+
+        backend = self._settings.dictation_backend
+        cleanup = bool(self._settings.dictation_cleanup)
+        lang = self._settings.dictation_language
+        whisper_cmd = self._settings.whisper_command
+        whisper_mdl = self._settings.whisper_model
+
+        def worker() -> None:
+            try:
+                if backend == "whisper":
+                    ok, raw_text, err = transcribe_with_whisper(
+                        wav_path,
+                        custom_command=whisper_cmd,
+                        model=whisper_mdl,
+                        language=lang,
+                    )
+                    if not ok:
+                        self._dictationDoneSignal.emit(False, "", mode, err)
+                        return
+                    if not raw_text.strip():
+                        self._dictationDoneSignal.emit(False, "", mode, self._i18n.tr("dictation.empty_result"))
+                        return
+                    # Optional Gemini cleanup or voice-edit rewrite on top of Whisper transcript
+                    if mode == "edit" and selection and self._connected and self._acp.initialized:
+                        edit_prompt = (
+                            f"Applique cette instruction à la sélection ci-dessous.\n"
+                            f"Instruction : {raw_text}\n"
+                            "Renvoie EXCLUSIVEMENT le texte final réécrit, sans préambule ni guillemets ni bloc ```.\n\n"
+                            f"Sélection :\n{selection}"
+                        )
+                        ok2, rewritten, _err2 = self._run_ephemeral_acp_prompt([{"type": "text", "text": edit_prompt}])
+                        if ok2 and rewritten:
+                            self._dictationDoneSignal.emit(True, rewritten, mode, "")
+                            return
+                    if cleanup and self._connected and self._acp.initialized:
+                        ok2, polished, _err2 = self._run_ephemeral_acp_prompt(
+                            [{"type": "text", "text": build_cleanup_prompt(raw_text, language=lang)}]
+                        )
+                        if ok2 and polished:
+                            self._dictationDoneSignal.emit(True, polished, mode, "")
+                            return
+                    self._dictationDoneSignal.emit(True, raw_text.strip(), mode, "")
+                else:
+                    prompt_text = build_dictation_prompt(
+                        cleanup=cleanup,
+                        language=lang,
+                        edit_selection=selection if mode == "edit" else "",
+                    )
+                    audio_block = encode_file_to_acp_block(wav_path)
+                    ok, text, err = self._run_ephemeral_acp_prompt(
+                        [{"type": "text", "text": prompt_text}, audio_block]
+                    )
+                    self._dictationDoneSignal.emit(ok, text, mode, err)
+            finally:
+                try:
+                    Path(wav_path).unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+        threading.Thread(target=worker, daemon=True, name="goomini-dictation").start()
+
+    @Slot(bool, str, str, str)
+    def _handle_dictation_done(self, ok: bool, text: str, mode: str, error: str) -> None:
+        self._dictation_selection = ""
+        if not ok:
+            self._dictation_state = "error"
+            self._dictation_message = error or self._i18n.tr("common.error")
+            self.dictationStateChanged.emit()
+            self._dictation_hide_timer.start(3200)
+            return
+
+        if mode in ("in_app", "in_app_hud"):
+            self.requestInsertDraft.emit(text, mode == "in_app_hud")
+            self._dictation_state = "done"
+            self._dictation_message = self._i18n.tr("dictation.inserted")
+            self.dictationStateChanged.emit()
+            self._dictation_hide_timer.start(1000)
+            return
+
+        # Global Quick Write (dictate / edit)
+        res = copy_and_paste_text(text, auto_paste=bool(self._settings.dictation_auto_paste))
+        if not res["copied"]:
+            # Fallback to Qt clipboard
+            try:
+                from PySide6.QtWidgets import QApplication
+
+                cb = QApplication.clipboard()
+                if cb is not None:
+                    cb.setText(text)
+                    res["copied"] = True
+            except Exception:
+                pass
+
+        if res["pasted"]:
+            self._dictation_state = "done"
+            self._dictation_message = self._i18n.tr("dictation.pasted")
+            self._dictation_hide_timer.start(1100)
+        elif res["copied"]:
+            self._dictation_state = "done"
+            self._dictation_message = self._i18n.tr("dictation.copied_hint")
+            if self._settings.notifications:
+                notify(
+                    self._i18n.tr("dictation.notif_title"),
+                    self._i18n.tr("dictation.notif_copied"),
+                    timeout_ms=3500,
+                )
+            self._dictation_hide_timer.start(1900)
+        else:
+            self._dictation_state = "error"
+            self._dictation_message = self._i18n.tr("dictation.clipboard_failed")
+            self._dictation_hide_timer.start(3000)
+        self.dictationStateChanged.emit()

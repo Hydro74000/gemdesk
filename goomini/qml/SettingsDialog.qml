@@ -26,6 +26,12 @@ Dialog {
     property int _usageInterval: 120
     property bool _checkUpdates: true
     property string _updateChannel: "auto"
+    property string _dictBackend: "gemini"
+    property bool _dictCleanup: true
+    property bool _dictAutoPaste: true
+    property string _dictLanguage: "auto"
+    property string _whisperCommand: ""
+    property string _whisperModel: "base"
 
     onOpened: {
         var s = backend.settingsMap
@@ -45,6 +51,25 @@ Dialog {
         _usageInterval = s.usage_refresh_seconds || 120
         _checkUpdates = s.check_updates_enabled !== false
         _updateChannel = s.update_channel || "auto"
+        _dictBackend = s.dictation_backend || "gemini"
+        _dictCleanup = s.dictation_cleanup !== false
+        _dictAutoPaste = s.dictation_auto_paste !== false
+        _dictLanguage = s.dictation_language || "auto"
+        _whisperCommand = s.whisper_command || ""
+        _whisperModel = s.whisper_model || "base"
+        backend.refreshDictationStatus()
+
+        var dbList = ["gemini", "whisper"]
+        var di = dbList.indexOf(_dictBackend)
+        dictBackendBox.currentIndex = di >= 0 ? di : 0
+
+        var wmList = ["tiny", "base", "small", "medium", "large-v3-turbo"]
+        var wi = wmList.indexOf(_whisperModel)
+        whisperModelBox.currentIndex = wi >= 0 ? wi : 1
+
+        var dlCodes = ["auto", "fr", "en", "de", "nl", "es", "pt", "ja", "zh-TW"]
+        var dli = dlCodes.indexOf(_dictLanguage)
+        dictLangBox.currentIndex = dli >= 0 ? dli : 0
 
         var chList = ["auto", "stable", "unstable"]
         var ci = chList.indexOf(_updateChannel)
@@ -73,6 +98,9 @@ Dialog {
     onAccepted: {
         var chList = ["auto", "stable", "unstable"]
         var tmList = ["auto", "light", "dark"]
+        var dbList = ["gemini", "whisper"]
+        var wmList = ["tiny", "base", "small", "medium", "large-v3-turbo"]
+        var dlCodes = ["auto", "fr", "en", "de", "nl", "es", "pt", "ja", "zh-TW"]
         var lOpts = backend.languageOptions || []
         var selLang = (lOpts[languageBox.currentIndex] && lOpts[languageBox.currentIndex].code) || "auto"
         backend.updateSettings({
@@ -91,7 +119,13 @@ Dialog {
             font_size: fontSpin.value,
             usage_refresh_seconds: usageSpin.value,
             check_updates_enabled: autoCheckUpdSwitch.checked,
-            update_channel: chList[updateChannelBox.currentIndex] || "auto"
+            update_channel: chList[updateChannelBox.currentIndex] || "auto",
+            dictation_backend: dbList[dictBackendBox.currentIndex] || "gemini",
+            dictation_cleanup: dictCleanupSwitch.checked,
+            dictation_auto_paste: dictAutoPasteSwitch.checked,
+            dictation_language: dlCodes[dictLangBox.currentIndex] || "auto",
+            whisper_command: whisperCmdField.text.trim(),
+            whisper_model: wmList[whisperModelBox.currentIndex] || "base"
         })
     }
 
@@ -183,6 +217,7 @@ Dialog {
                 model: [
                     backend.i18n["settings.tab_general"],
                     backend.i18n["settings.tab_appearance"],
+                    backend.i18n["settings.tab_dictation"],
                     backend.i18n["settings.tab_desktop"],
                     backend.i18n["settings.tab_account"]
                 ]
@@ -427,7 +462,195 @@ Dialog {
             }
         }
 
-        // ── Tab 2: Bureau ───────────────────────────────────────────────
+        // ── Tab 2: Dictée vocale (Quick Write) ──────────────────────────
+        ScrollView {
+            clip: true
+            contentWidth: availableWidth
+            ColumnLayout {
+                width: parent.width
+                spacing: 10
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Text { text: backend.i18n["settings.dict_backend_label"]; color: backend.theme.text; font.pixelSize: 12; font.weight: Font.Medium }
+                        Text { text: backend.i18n["settings.dict_backend_desc"]; color: backend.theme.textMuted; font.pixelSize: 10; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                    }
+                    ComboBox {
+                        id: dictBackendBox
+                        Layout.preferredWidth: 190
+                        model: [
+                            backend.i18n["settings.dict_backend_gemini"],
+                            backend.i18n["settings.dict_backend_whisper"]
+                        ]
+                    }
+                }
+
+                Switch {
+                    id: dictCleanupSwitch
+                    Layout.fillWidth: true
+                    checked: root._dictCleanup
+                    text: backend.i18n["settings.dict_cleanup"]
+                }
+
+                Switch {
+                    id: dictAutoPasteSwitch
+                    Layout.fillWidth: true
+                    checked: root._dictAutoPaste
+                    text: backend.i18n["settings.dict_auto_paste"]
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Text { Layout.fillWidth: true; text: backend.i18n["settings.dict_language_label"]; color: backend.theme.text; font.pixelSize: 12 }
+                    ComboBox {
+                        id: dictLangBox
+                        Layout.preferredWidth: 168
+                        model: [
+                            backend.i18n["settings.dict_lang_auto"],
+                            "Français", "English", "Deutsch", "Nederlands", "Español", "Português", "日本語", "繁體中文"
+                        ]
+                    }
+                }
+
+                // Whisper opt-in panel (only visible when Whisper selected)
+                Rectangle {
+                    Layout.fillWidth: true
+                    visible: dictBackendBox.currentIndex === 1
+                    radius: 8
+                    color: backend.theme.surfaceAlt
+                    border.color: backend.theme.border
+                    border.width: 1
+                    implicitHeight: whCol.implicitHeight + 16
+
+                    ColumnLayout {
+                        id: whCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 8
+                        spacing: 7
+
+                        Text {
+                            Layout.fillWidth: true
+                            color: backend.theme.text
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            text: {
+                                var w = backend.dictationStatusMap && backend.dictationStatusMap.whisper
+                                if (w && w.available) {
+                                    return backend.i18n["settings.whisper_found"].replace("{kind}", w.kind).replace("{path}", w.path)
+                                }
+                                return backend.i18n["settings.whisper_missing"]
+                            }
+                            wrapMode: Text.Wrap
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Text { text: backend.i18n["settings.whisper_cmd_label"]; color: backend.theme.textMuted; font.pixelSize: 11 }
+                            TextField {
+                                id: whisperCmdField
+                                Layout.fillWidth: true
+                                text: root._whisperCommand
+                                placeholderText: "whisper-cli"
+                                font.pixelSize: 11
+                            }
+                            Button {
+                                text: backend.i18n["common.refresh"]
+                                onClicked: backend.refreshDictationStatus()
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Text { text: backend.i18n["settings.whisper_model_label"]; color: backend.theme.textMuted; font.pixelSize: 11 }
+                            ComboBox {
+                                id: whisperModelBox
+                                Layout.fillWidth: true
+                                model: ["tiny (~75 MB)", "base (~142 MB)", "small (~466 MB)", "medium (~1.5 GB)", "large-v3-turbo (~1.6 GB)"]
+                            }
+                            Button {
+                                text: backend.whisperDownloading
+                                    ? (backend.whisperDownloadProgress + "%")
+                                    : backend.i18n["settings.whisper_download"]
+                                enabled: !backend.whisperDownloading
+                                onClicked: {
+                                    var wmList = ["tiny", "base", "small", "medium", "large-v3-turbo"]
+                                    backend.downloadWhisperModel(wmList[whisperModelBox.currentIndex] || "base")
+                                }
+                            }
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            visible: Boolean(backend.whisperDownloadStatus)
+                            text: backend.whisperDownloadStatus
+                            color: backend.theme.textMuted
+                            font.pixelSize: 10
+                            wrapMode: Text.Wrap
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: backend.i18n["settings.whisper_note"]
+                            color: backend.theme.textMuted
+                            font.pixelSize: 10
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                }
+
+                // Injection & shortcuts status card
+                Rectangle {
+                    Layout.fillWidth: true
+                    radius: 8
+                    color: backend.theme.surfaceAlt
+                    border.color: backend.theme.border
+                    border.width: 1
+                    implicitHeight: injCol.implicitHeight + 14
+
+                    ColumnLayout {
+                        id: injCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 7
+                        spacing: 4
+
+                        Text {
+                            Layout.fillWidth: true
+                            color: backend.theme.text
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                            wrapMode: Text.Wrap
+                            text: {
+                                var inj = backend.dictationStatusMap && backend.dictationStatusMap.injection
+                                var det = (inj && inj.detail) ? inj.detail : "clipboard-only"
+                                return backend.i18n["settings.dict_injection_status"].replace("{tool}", det)
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            color: backend.theme.textMuted
+                            font.pixelSize: 10
+                            wrapMode: Text.Wrap
+                            text: backend.i18n["settings.dict_shortcuts"]
+                                .replace("{dictate}", backend.settingsMap.dictation_shortcut_hint || "Meta+Alt+D")
+                                .replace("{edit}", backend.settingsMap.dictation_edit_shortcut_hint || "Meta+Alt+E")
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Tab 3: Bureau ───────────────────────────────────────────────
         ScrollView {
             clip: true
             contentWidth: availableWidth
@@ -533,7 +756,7 @@ Dialog {
             }
         }
 
-        // ── Tab 3: Compte & MAJ ─────────────────────────────────────────
+        // ── Tab 4: Compte & MAJ ─────────────────────────────────────────
         ScrollView {
             clip: true
             contentWidth: availableWidth

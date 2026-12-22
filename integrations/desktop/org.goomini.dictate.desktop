@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Goomini Dictée vocale (partout)
+Comment=Dicter du texte dans n'importe quelle application (Goomini)
+Exec=goomini --dictate
+Icon=org.goomini
+Terminal=false
+Type=Application
+NoDisplay=true
+X-KDE-Shortcuts=Meta+Alt+D

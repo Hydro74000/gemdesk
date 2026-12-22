@@ -29,6 +29,7 @@ class GoominiApp:
         initial_project: str = "",
         initial_attach: list[str] | None = None,
         initial_ask_files: list[str] | None = None,
+        initial_dictate: str = "",
     ) -> None:
         self._settings = load_settings()
         self._app = QApplication(sys.argv)
@@ -49,16 +50,20 @@ class GoominiApp:
         qml_dir = Path(__file__).resolve().parent / "qml"
         self._engine.load(QUrl.fromLocalFile(str(qml_dir / "MainWindow.qml")))
         self._engine.load(QUrl.fromLocalFile(str(qml_dir / "HudWindow.qml")))
+        self._engine.load(QUrl.fromLocalFile(str(qml_dir / "DictationPill.qml")))
 
         self._main_window = None
         self._hud_window = None
+        self._dictation_pill = None
         for obj in self._engine.rootObjects():
             if obj.objectName() == "mainWindow":
                 self._main_window = obj
             elif obj.objectName() == "hudWindow":
                 self._hud_window = obj
-        if self._main_window is None or self._hud_window is None:
-            raise RuntimeError("Impossible de charger MainWindow.qml ou HudWindow.qml")
+            elif obj.objectName() == "dictationPill":
+                self._dictation_pill = obj
+        if self._main_window is None or self._hud_window is None or self._dictation_pill is None:
+            raise RuntimeError("Impossible de charger MainWindow.qml, HudWindow.qml ou DictationPill.qml")
 
         self._main_window.activeChanged.connect(self._on_main_active_changed)
         self._main_window.closing.connect(self._on_main_closing)
@@ -72,6 +77,8 @@ class GoominiApp:
         self._controller.requestToggleHud.connect(self.toggle_hud)
         self._controller.requestShowHudNew.connect(self._controller.openHudNewConversation)
         self._controller.requestToggleHudNew.connect(self.toggle_hud_new)
+        self._controller.requestShowDictationPill.connect(self.show_dictation_pill)
+        self._controller.requestHideDictationPill.connect(self.hide_dictation_pill)
         self._controller.requestRestart.connect(self.quit)
 
         # Tray
@@ -93,6 +100,8 @@ class GoominiApp:
                 "ask_about_files": lambda paths: self._controller.handle_external_attach(paths, auto_ask=True),
                 "open_conversation": lambda sid: (self.show_main(), self._controller.openConversation(sid)),
                 "capture_and_ask": lambda: self._controller.captureScreenshot("region", "hud"),
+                "toggle_dictation": lambda: self._controller.toggleDictation("dictate"),
+                "toggle_dictation_edit": lambda: self._controller.toggleDictation("edit"),
                 "quit": lambda: QTimer.singleShot(50, self.quit),
             },
             get_conversations=lambda: self._controller.conversationsModel.raw_items(),
@@ -106,7 +115,7 @@ class GoominiApp:
         # unless --minimized was passed explicitly e.g. by systemd --user).
         if initial_hud:
             self.show_hud()
-        elif not (start_minimized or (self._settings.start_minimized and self._tray.is_available())):
+        elif not (start_minimized or initial_dictate or (self._settings.start_minimized and self._tray.is_available())):
             self.show_main()
 
         # Start ACP backend
@@ -121,6 +130,8 @@ class GoominiApp:
             QTimer.singleShot(1200, lambda: self._controller.handle_external_attach(initial_ask_files, auto_ask=True))
         if initial_ask:
             QTimer.singleShot(1200, lambda: self._controller.handle_external_ask(initial_ask, hud=initial_hud))
+        if initial_dictate:
+            QTimer.singleShot(600, lambda: self._controller.toggleDictation(initial_dictate))
 
         # Allow Ctrl+C in terminal
         signal.signal(signal.SIGINT, lambda *_: self.quit())
@@ -246,6 +257,23 @@ class GoominiApp:
         else:
             self._controller.openHudNewConversation()
 
+    def show_dictation_pill(self) -> None:
+        if self._dictation_pill is None:
+            return
+        screen = QGuiApplication.screenAt(QGuiApplication.primaryScreen().geometry().center()) or QGuiApplication.primaryScreen()
+        if screen is not None:
+            geom = screen.availableGeometry()
+            w = self._dictation_pill.width() or 260
+            h = self._dictation_pill.height() or 46
+            self._dictation_pill.setX(geom.x() + (geom.width() - w) // 2)
+            self._dictation_pill.setY(geom.y() + geom.height() - h - 56)
+        self._dictation_pill.show()
+        self._dictation_pill.raise_()
+
+    def hide_dictation_pill(self) -> None:
+        if self._dictation_pill is not None:
+            self._dictation_pill.hide()
+
     def quit(self) -> None:
         if self._quitting:
             return
@@ -269,6 +297,12 @@ class GoominiApp:
                 self._main_window.hide()
             except RuntimeError:
                 pass
+        if self._dictation_pill is not None:
+            try:
+                self._dictation_pill.hide()
+            except RuntimeError:
+                pass
+        self._dictation_pill = None
         self._hud_window = None
         self._main_window = None
         self._app.quit()

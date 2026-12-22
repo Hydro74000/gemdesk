@@ -29,6 +29,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--attach", nargs="+", metavar="FILE", help="Joindre des fichiers à la conversation")
     parser.add_argument("--ask-files", nargs="+", metavar="FILE", help="Analyser et résumer les fichiers indiqués")
     parser.add_argument("--capture", action="store_true", help="Capturer une région de l'écran et envoyer au HUD")
+    parser.add_argument("--dictate", action="store_true", help="Démarrer/arrêter la dictée vocale globale (Quick Write)")
+    parser.add_argument("--dictate-edit", action="store_true", help="Modifier le texte sélectionné par la voix")
     parser.add_argument("--open-conv", metavar="ID", default="", help="Reprendre une conversation par ID")
     parser.add_argument("--usage", action="store_true", help="Afficher le quota agy en JSON et quitter")
     parser.add_argument("--install-integrations", action="store_true", help="Installer les intégrations KDE (menu, KRunner, Dolphin, Plasmoid, raccourcis)")
@@ -93,6 +95,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 0
             if args.capture and send_dbus_command("CaptureAndAsk"):
                 return 0
+            if args.dictate_edit and send_dbus_command("ToggleDictationEdit"):
+                return 0
+            if args.dictate and send_dbus_command("ToggleDictation"):
+                return 0
             if args.open_conv and send_dbus_command("OpenConversation", args.open_conv):
                 return 0
             if args.show and send_dbus_command("Show"):
@@ -110,6 +116,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         initial_project=args.project_dir,
         initial_attach=args.attach,
         initial_ask_files=args.ask_files,
+        initial_dictate="edit" if args.dictate_edit else ("dictate" if args.dictate else ""),
     )
     if args.capture:
         from PySide6.QtCore import QTimer
