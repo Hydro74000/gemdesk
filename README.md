@@ -68,8 +68,23 @@ goomini --quit                 # Quitte proprement l'instance
 ## Raccourcis globaux Wayland
 
 Dans **Configuration du système → Raccourcis → Applications** (KDE) ou **Paramètres → Clavier → Raccourcis personnalisés** (GNOME) :
-- **Goomini HUD** (`Meta+Shift+G`) : barre rapide sur la discussion active.
-- **Goomini HUD (Nouvelle discussion)** (`Meta+Ctrl+G`) : barre rapide sur une nouvelle conversation.
+- **Goomini HUD** (`Meta+Shift+G`) : `goomini --toggle-hud` (barre rapide sur la discussion active).
+- **Goomini HUD (Nouvelle discussion)** (`Meta+Ctrl+G`) : `goomini --toggle-hud-new` (barre rapide sur une nouvelle conversation).
+
+## Compatibilité KDE Plasma 6 & GNOME
+
+| Fonctionnalité | KDE Plasma 6 (Wayland) | GNOME (Wayland) |
+|---|---|---|
+| Fenêtre complète (Full UI), 8 langues, thème Auto/Clair/Sombre, zoom | ✅ Natif (`kdeglobals`) | ✅ Natif (portail XDG / `gsettings`) |
+| **Mode HUD & fenêtre flottante** | ✅ Natif (positionné & au-dessus via KWin) | ✅ Fonctionnel *(Mutter gère lui-même le placement `x/y` et peut ignorer `always-on-top`)* |
+| Raccourcis globaux HUD | ✅ Pré-enregistrés (`X-KDE-Shortcuts`) | ⚙️ À ajouter dans *Paramètres → Clavier → Raccourcis personnalisés* (`goomini --toggle-hud` / `--toggle-hud-new`) |
+| Presse-papiers (texte & images `Ctrl+V`) | ✅ Natif Qt + `wl-paste` | ✅ Natif Qt + `wl-paste` |
+| Captures d'écran | ✅ Spectacle | ✅ `gnome-screenshot` / portail XDG (`org.freedesktop.portal.Screenshot`) |
+| Dictée vocale | ✅ PipeWire (`pw-record`) | ✅ PipeWire (`pw-record`) |
+| Notifications bureau cliquables | ✅ D-Bus + `ActivationToken` (KWin) | ✅ D-Bus + `ActivationToken` (Mutter) |
+| Barre système (systray) | ✅ Natif | ✅ Si extension *AppIndicator* installée *(sinon la fermeture quitte proprement l'app)* |
+| Focus de la fenêtre unique Gemini Web (PWA) | ✅ Script D-Bus KWin 6 | ✅ Via extension *Window Calls* (ou `wmctrl` sous XWayland) |
+| KRunner, menus Dolphin & Plasmoid quota | ✅ Inclus | — Spécifiques à KDE *(non installés sur GNOME)* |
 
 ## Empaquetage AppImage
 
