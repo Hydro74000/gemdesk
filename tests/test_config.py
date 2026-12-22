@@ -85,6 +85,107 @@ class TestConfig(unittest.TestCase):
                 migrated = cfg_home / "goomini" / "settings.json"
                 self.assertTrue(migrated.exists())
 
+    def test_theme_mode_override_preserves_contrast(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dark_kde = Path(tmp) / "dark_kdeglobals"
+            dark_kde.write_text(
+                "[Colors:Window]\nBackgroundNormal=32,35,41\nForegroundNormal=239,240,241\nForegroundActive=61,174,233\n",
+                encoding="utf-8",
+            )
+            # Forced light on a dark KDE system must NOT reuse dark ForegroundNormal white text
+            light_pal = load_kde_palette(dark_kde, theme_mode="light")
+            self.assertFalse(light_pal["isDark"])
+            self.assertEqual(light_pal["mode"], "light")
+            self.assertEqual(light_pal["card"], "#ffffff")
+            self.assertEqual(light_pal["text"], "#232629")
+            self.assertEqual(light_pal["accent"], "#3daee9")
+
+            light_kde = Path(tmp) / "light_kdeglobals"
+            light_kde.write_text(
+                "[Colors:Window]\nBackgroundNormal=239,240,241\nForegroundNormal=35,38,41\n",
+                encoding="utf-8",
+            )
+            dark_pal = load_kde_palette(light_kde, theme_mode="dark")
+            self.assertTrue(dark_pal["isDark"])
+            self.assertEqual(dark_pal["mode"], "dark")
+            self.assertEqual(dark_pal["card"], "#161a22")
+            self.assertEqual(dark_pal["text"], "#e6edf3")
+
+    def test_window_state_and_zoom_bounds_validation(self) -> None:
+        s = Settings.from_dict({
+            "theme_mode": "invalid",
+            "ui_zoom": 999,
+            "font_size": 2,
+            "window_width": 200,
+            "window_height": 100,
+            "window_x": "bad",
+            "window_y": 120,
+            "window_maximized": True,
+            "hud_expanded_width": 100,
+            "hud_expanded_height": 900,
+            "sidebar_collapsed": True,
+        })
+        self.assertEqual(s.theme_mode, "auto")
+        self.assertEqual(s.ui_zoom, 150)
+        self.assertEqual(s.font_size, 10)
+        self.assertEqual(s.window_width, 820)
+        self.assertEqual(s.window_height, 540)
+        self.assertIsNone(s.window_x)
+        self.assertEqual(s.window_y, 120)
+        self.assertTrue(s.window_maximized)
+        self.assertEqual(s.hud_expanded_width, 520)
+        self.assertEqual(s.hud_expanded_height, 900)
+        self.assertTrue(s.sidebar_collapsed)
+
+    def test_controller_persists_theme_zoom_and_window_state(self) -> None:
+        import os
+        import sys
+        from unittest import mock
+        from PySide6.QtCore import QCoreApplication
+        from goomini.controller import GoominiController
+
+        _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}, clear=False):
+                ctrl = GoominiController(Settings())
+                ctrl._messages_model.append_message("assistant", "Hello `code`")
+                old_html = ctrl._messages_model.data(
+                    ctrl._messages_model.index(0, 0),
+                    ctrl._messages_model.HtmlRole,
+                )
+
+                ctrl.setThemeMode("light")
+                self.assertEqual(ctrl.themeMode, "light")
+                self.assertFalse(ctrl.theme["isDark"])
+                new_html = ctrl._messages_model.data(
+                    ctrl._messages_model.index(0, 0),
+                    ctrl._messages_model.HtmlRole,
+                )
+                self.assertNotEqual(old_html, new_html)
+
+                ctrl.cycleThemeMode()
+                self.assertEqual(ctrl.themeMode, "dark")
+                ctrl.setUiZoom(125)
+                self.assertEqual(ctrl.uiZoom, 125)
+                self.assertAlmostEqual(ctrl.uiScale, 1.25)
+                ctrl.adjustUiZoom(-10)
+                self.assertEqual(ctrl.uiZoom, 115)
+                ctrl.saveWindowState(100, 80, 1280, 840, False)
+                ctrl.saveHudState(820, 680)
+                ctrl.updateSettings({"sidebar_collapsed": True})
+
+                reloaded = load_settings()
+                self.assertEqual(reloaded.theme_mode, "dark")
+                self.assertEqual(reloaded.ui_zoom, 115)
+                self.assertEqual(reloaded.window_x, 100)
+                self.assertEqual(reloaded.window_y, 80)
+                self.assertEqual(reloaded.window_width, 1280)
+                self.assertEqual(reloaded.window_height, 840)
+                self.assertFalse(reloaded.window_maximized)
+                self.assertEqual(reloaded.hud_expanded_width, 820)
+                self.assertEqual(reloaded.hud_expanded_height, 680)
+                self.assertTrue(reloaded.sidebar_collapsed)
+
 
 if __name__ == "__main__":
     unittest.main()

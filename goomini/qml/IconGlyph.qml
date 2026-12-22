@@ -66,6 +66,12 @@ Item {
             return '<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="' + s + '" stroke-width="2"/><line x1="9" y1="4" x2="9" y2="20" stroke="' + s + '" stroke-width="2"/>'
         case "fork":
             return '<circle cx="12" cy="18" r="2.5" fill="none" stroke="' + s + '" stroke-width="2"/><circle cx="6" cy="6" r="2.5" fill="none" stroke="' + s + '" stroke-width="2"/><circle cx="18" cy="6" r="2.5" fill="none" stroke="' + s + '" stroke-width="2"/><path d="M18 8.5v1a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3v-1M12 12.5v3" fill="none" stroke="' + s + '" stroke-width="2" stroke-linecap="round"/>'
+        case "sun":
+            return '<circle cx="12" cy="12" r="4.5" fill="none" stroke="' + s + '" stroke-width="2"/><line x1="12" y1="2" x2="12" y2="5" stroke="' + s + '" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="19" x2="12" y2="22" stroke="' + s + '" stroke-width="2" stroke-linecap="round"/><line x1="4.22" y1="4.22" x2="6.34" y2="6.34" stroke="' + s + '" stroke-width="2" stroke-linecap="round"/><line x1="17.66" y1="17.66" x2="19.78" y2="19.78" stroke="' + s + '" stroke-width="2" stroke-linecap="round"/><line x1="2" y1="12" x2="5" y2="12" stroke="' + s + '" stroke-width="2" stroke-linecap="round"/><line x1="19" y1="12" x2="22" y2="12" stroke="' + s + '" stroke-width="2" stroke-linecap="round"/><line x1="4.22" y1="19.78" x2="6.34" y2="17.66" stroke="' + s + '" stroke-width="2" stroke-linecap="round"/><line x1="17.66" y1="6.34" x2="19.78" y2="4.22" stroke="' + s + '" stroke-width="2" stroke-linecap="round"/>'
+        case "moon":
+            return '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" fill="none" stroke="' + s + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+        case "theme_auto":
+            return '<circle cx="12" cy="12" r="9" fill="none" stroke="' + s + '" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="' + s + '"/>'
         default:
             return '<circle cx="12" cy="12" r="5" fill="none" stroke="' + s + '" stroke-width="2"/>'
         }

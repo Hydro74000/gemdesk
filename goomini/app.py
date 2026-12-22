@@ -62,6 +62,7 @@ class GoominiApp:
 
         self._main_window.activeChanged.connect(self._on_main_active_changed)
         self._main_window.closing.connect(self._on_main_closing)
+        self._restore_window_geometry()
 
         # Controller window requests
         self._controller.requestShowMain.connect(self.show_main)
@@ -134,9 +135,50 @@ class GoominiApp:
         except RuntimeError:
             pass
 
+    def _restore_window_geometry(self) -> None:
+        if self._main_window is not None:
+            w = max(820, int(self._settings.window_width))
+            h = max(540, int(self._settings.window_height))
+            self._main_window.setWidth(w)
+            self._main_window.setHeight(h)
+            if self._settings.window_x is not None and self._settings.window_y is not None:
+                px, py = int(self._settings.window_x), int(self._settings.window_y)
+                for screen in QGuiApplication.screens():
+                    if screen.availableGeometry().contains(px + 40, py + 40):
+                        self._main_window.setX(px)
+                        self._main_window.setY(py)
+                        break
+            self._main_window.setProperty("_stateReady", True)
+        if self._hud_window is not None:
+            self._hud_window.setProperty("expandedWidth", max(520, int(self._settings.hud_expanded_width)))
+            self._hud_window.setProperty("expandedHeight", max(320, int(self._settings.hud_expanded_height)))
+
+    def _persist_window_geometry(self) -> None:
+        if self._main_window is not None:
+            try:
+                is_max = bool(self._main_window.visibility() == self._main_window.Visibility.Maximized)
+                self._controller.saveWindowState(
+                    int(self._main_window.x()),
+                    int(self._main_window.y()),
+                    int(self._main_window.width()),
+                    int(self._main_window.height()),
+                    is_max,
+                )
+            except Exception:
+                pass
+        if self._hud_window is not None:
+            try:
+                self._controller.saveHudState(
+                    int(self._hud_window.property("expandedWidth") or 780),
+                    int(self._hud_window.property("expandedHeight") or 620),
+                )
+            except Exception:
+                pass
+
     def _on_main_closing(self, close_event: QEvent) -> None:
         if self._quitting:
             return
+        self._persist_window_geometry()
         if self._settings.close_to_tray:
             close_event.ignore()
             if self._main_window is not None:
@@ -154,7 +196,10 @@ class GoominiApp:
                 self._main_window.showNormal()
         except Exception:
             pass
-        self._main_window.show()
+        if not self._main_window.isVisible() and self._settings.window_maximized:
+            self._main_window.showMaximized()
+        else:
+            self._main_window.show()
         self._main_window.raise_()
         self._main_window.requestActivate()
 
@@ -200,6 +245,7 @@ class GoominiApp:
     def quit(self) -> None:
         if self._quitting:
             return
+        self._persist_window_geometry()
         self._quitting = True
         self._tray.hide()
         set_notification_dispatcher(None)

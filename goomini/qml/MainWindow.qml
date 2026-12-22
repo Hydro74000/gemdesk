@@ -13,12 +13,50 @@ ApplicationWindow {
     title: "Goomini — " + backend.currentSessionTitle
     color: backend.theme.windowBg
     visible: false
+    property bool _stateReady: false
     readonly property bool sidebarCollapsed: backend.settingsMap.sidebar_collapsed === true
+
+    Timer {
+        id: saveWinStateTimer
+        interval: 400
+        repeat: false
+        onTriggered: {
+            if (!win._stateReady || !win.visible) return
+            var isMax = win.visibility === Window.Maximized
+            backend.saveWindowState(Math.round(win.x), Math.round(win.y), Math.round(win.width), Math.round(win.height), isMax)
+        }
+    }
+
+    onXChanged: if (_stateReady && visible) saveWinStateTimer.restart()
+    onYChanged: if (_stateReady && visible) saveWinStateTimer.restart()
+    onWidthChanged: if (_stateReady && visible) saveWinStateTimer.restart()
+    onHeightChanged: if (_stateReady && visible) saveWinStateTimer.restart()
+    onVisibilityChanged: if (_stateReady && visible && visibility !== Window.Minimized) saveWinStateTimer.restart()
 
     Shortcut {
         sequence: "Ctrl+B"
         context: Qt.WindowShortcut
         onActivated: backend.updateSettings({ sidebar_collapsed: !win.sidebarCollapsed })
+    }
+    Shortcut {
+        sequence: "Ctrl++"
+        context: Qt.WindowShortcut
+        onActivated: backend.adjustUiZoom(5)
+    }
+    Shortcut {
+        sequence: "Ctrl+="
+        context: Qt.WindowShortcut
+        onActivated: backend.adjustUiZoom(5)
+    }
+    Shortcut {
+        sequence: "Ctrl+-"
+        context: Qt.WindowShortcut
+        onActivated: backend.adjustUiZoom(-5)
+    }
+    Shortcut {
+        sequence: "Ctrl+0"
+        context: Qt.WindowShortcut
+        onActivated: backend.setUiZoom(100)
     }
 
     palette.window: backend.theme.windowBg
@@ -521,15 +559,22 @@ ApplicationWindow {
         }
     }
 
-    UsagePopover {
-        id: usagePopover
-        x: 16
-        y: Math.max(16, win.height - height - 64)
-    }
+    Item {
+        id: uiRoot
+        width: parent.width / backend.uiScale
+        height: parent.height / backend.uiScale
+        scale: backend.uiScale
+        transformOrigin: Item.TopLeft
 
-    RowLayout {
-        anchors.fill: parent
-        spacing: 0
+        UsagePopover {
+            id: usagePopover
+            x: 16
+            y: Math.max(16, uiRoot.height - height - 64)
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            spacing: 0
 
         // ── Sidebar (collapsible to icon rail with hover tooltips) ──────
         Rectangle {
@@ -1300,6 +1345,44 @@ ApplicationWindow {
                                     name: parent.parent.isCompact ? "compact" : "detailed"
                                     size: 16
                                     color: parent.parent.isCompact ? backend.theme.accent : backend.theme.textMuted
+                                }
+                            }
+                        }
+
+                        ToolButton {
+                            implicitWidth: 30
+                            implicitHeight: 30
+                            readonly property string activeThemeMode: backend.themeMode
+                            ToolTip.visible: hovered
+                            ToolTip.text: activeThemeMode === "light"
+                                ? "Thème : Clair (cliquer pour changer)"
+                                : (activeThemeMode === "dark"
+                                    ? "Thème : Sombre (cliquer pour changer)"
+                                    : "Thème : Auto / système (cliquer pour changer)")
+                            onClicked: themeModeMenu.open()
+                            contentItem: Item {
+                                IconGlyph {
+                                    anchors.centerIn: parent
+                                    name: parent.parent.activeThemeMode === "light" ? "sun"
+                                        : (parent.parent.activeThemeMode === "dark" ? "moon" : "theme_auto")
+                                    size: 15
+                                    color: backend.theme.text
+                                }
+                            }
+                            Menu {
+                                id: themeModeMenu
+                                popupType: Popup.Window
+                                MenuItem {
+                                    text: (backend.themeMode === "auto" ? "✓ " : "   ") + "Auto (système)"
+                                    onTriggered: backend.setThemeMode("auto")
+                                }
+                                MenuItem {
+                                    text: (backend.themeMode === "light" ? "✓ " : "   ") + "Clair"
+                                    onTriggered: backend.setThemeMode("light")
+                                }
+                                MenuItem {
+                                    text: (backend.themeMode === "dark" ? "✓ " : "   ") + "Sombre"
+                                    onTriggered: backend.setThemeMode("dark")
                                 }
                             }
                         }
@@ -2113,4 +2196,5 @@ ApplicationWindow {
             }
         }
     }
+    } // end uiRoot
 }

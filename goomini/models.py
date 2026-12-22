@@ -432,6 +432,20 @@ class MessagesModel(QAbstractListModel):
         idx = self.index(row, 0)
         self.dataChanged.emit(idx, idx, [self.RawTextRole, self.HtmlRole, self.ThoughtRole])
 
+    def rerender_all(self) -> None:
+        """Re-render Markdown HTML for all assistant messages (e.g. after theme change)."""
+        if not self._items:
+            return
+        changed = False
+        for item in self._items:
+            if item.get("role") == "assistant" and item.get("rawText"):
+                item["htmlText"] = self._renderer(item["rawText"])
+                changed = True
+        if changed:
+            top = self.index(0, 0)
+            bottom = self.index(len(self._items) - 1, 0)
+            self.dataChanged.emit(top, bottom, [self.HtmlRole])
+
     def append_thought_chunk(self, row: int, chunk: str, *, emit_signal: bool = True) -> None:
         if not (0 <= row < len(self._items)):
             return

@@ -10,13 +10,26 @@ Window {
     property int compactWidth: 740
 
     width: backend.hudExpanded ? expandedWidth : compactWidth
-    height: backend.hudExpanded ? expandedHeight : Math.max(82, container.implicitHeight + 6)
+    height: backend.hudExpanded ? expandedHeight : Math.max(82, Math.round(container.implicitHeight * backend.uiScale) + 6)
     minimumWidth: 520
     minimumHeight: backend.hudExpanded ? 320 : 72
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Window
     visible: false
     title: "Goomini HUD — " + backend.currentSessionTitle
+
+    Timer {
+        id: saveHudStateTimer
+        interval: 400
+        repeat: false
+        onTriggered: {
+            if (hud.visible && backend.hudExpanded) {
+                backend.saveHudState(Math.round(hud.width), Math.round(hud.height))
+            }
+        }
+    }
+    onWidthChanged: if (visible && backend.hudExpanded) { expandedWidth = width; saveHudStateTimer.restart() }
+    onHeightChanged: if (visible && backend.hudExpanded) { expandedHeight = height; saveHudStateTimer.restart() }
 
     onVisibleChanged: {
         if (visible) {
@@ -70,15 +83,15 @@ Window {
 
     Rectangle {
         id: container
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
+        width: parent.width / backend.uiScale
+        height: backend.hudExpanded ? (parent.height / backend.uiScale) : implicitHeight
+        scale: backend.uiScale
+        transformOrigin: Item.TopLeft
         radius: 14
         color: backend.theme.card
         border.color: backend.theme.accent
         border.width: 1.5
         implicitHeight: col.implicitHeight + 20
-        height: backend.hudExpanded ? parent.height : implicitHeight
 
         ColumnLayout {
             id: col
@@ -86,7 +99,7 @@ Window {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.margins: 10
-            height: backend.hudExpanded ? Math.max(0, parent.height - 20) : implicitHeight
+            height: backend.hudExpanded ? Math.max(0, container.height - 20) : implicitHeight
             spacing: 8
 
             // ── Draggable header (visible in expanded floating chat mode) ──
@@ -186,6 +199,7 @@ Window {
                         onClicked: {
                             hud.expandedWidth = hud.width
                             hud.expandedHeight = hud.height
+                            backend.saveHudState(Math.round(hud.width), Math.round(hud.height))
                             backend.setHudExpanded(false)
                         }
                     }

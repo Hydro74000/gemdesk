@@ -102,7 +102,16 @@ class Settings:
     show_thinking_expanded: bool = False
     compact_tool_steps: bool = True
     sidebar_collapsed: bool = False
+    theme_mode: str = "auto"  # "auto" | "light" | "dark"
+    ui_zoom: int = 100        # percentage: 75..150
     font_size: int = 13
+    window_width: int = 1180
+    window_height: int = 780
+    window_x: int | None = None
+    window_y: int | None = None
+    window_maximized: bool = False
+    hud_expanded_width: int = 780
+    hud_expanded_height: int = 620
     install_prompt_dismissed: bool = False
     check_updates_enabled: bool = True
     update_channel: str = "auto"  # "auto" | "stable" | "unstable"
@@ -116,6 +125,44 @@ class Settings:
         filtered = {k: v for k, v in data.items() if k in valid}
         if "recent_projects" in filtered and not isinstance(filtered["recent_projects"], list):
             filtered["recent_projects"] = []
+        if "theme_mode" in filtered:
+            tm = str(filtered["theme_mode"]).strip().lower()
+            filtered["theme_mode"] = tm if tm in ("auto", "light", "dark") else "auto"
+        if "update_channel" in filtered:
+            ch = str(filtered["update_channel"]).strip().lower()
+            filtered["update_channel"] = ch if ch in ("auto", "stable", "unstable") else "auto"
+        if "ui_zoom" in filtered:
+            try:
+                filtered["ui_zoom"] = max(75, min(150, int(filtered["ui_zoom"])))
+            except (TypeError, ValueError):
+                filtered["ui_zoom"] = 100
+        if "font_size" in filtered:
+            try:
+                filtered["font_size"] = max(10, min(24, int(filtered["font_size"])))
+            except (TypeError, ValueError):
+                filtered["font_size"] = 13
+        if "usage_refresh_seconds" in filtered:
+            try:
+                filtered["usage_refresh_seconds"] = max(30, min(900, int(filtered["usage_refresh_seconds"])))
+            except (TypeError, ValueError):
+                filtered["usage_refresh_seconds"] = 120
+        for dim_key, min_val, default_val in (
+            ("window_width", 820, 1180),
+            ("window_height", 540, 780),
+            ("hud_expanded_width", 520, 780),
+            ("hud_expanded_height", 320, 620),
+        ):
+            if dim_key in filtered:
+                try:
+                    filtered[dim_key] = max(min_val, int(filtered[dim_key]))
+                except (TypeError, ValueError):
+                    filtered[dim_key] = default_val
+        for pos_key in ("window_x", "window_y"):
+            if pos_key in filtered and filtered[pos_key] is not None:
+                try:
+                    filtered[pos_key] = int(filtered[pos_key])
+                except (TypeError, ValueError):
+                    filtered[pos_key] = None
         return cls(**filtered)
 
 
@@ -243,8 +290,11 @@ def detect_portal_prefers_dark() -> bool | None:
     return None
 
 
-def load_kde_palette(kdeglobals_path: Path | None = None) -> dict[str, Any]:
-    """Read KDE Plasma's kdeglobals (or XDG Portal / GNOME theme) and return a cohesive palette."""
+def load_kde_palette(kdeglobals_path: Path | None = None, *, theme_mode: str = "auto") -> dict[str, Any]:
+    """Read KDE Plasma's kdeglobals (or XDG Portal / GNOME theme) and return a cohesive palette.
+
+    theme_mode: 'auto' (follow desktop), 'light', or 'dark'.
+    """
     path = kdeglobals_path or (xdg_config_home() / "kdeglobals")
     has_kdeglobals = path.exists()
     cp = configparser.ConfigParser(interpolation=None)
@@ -259,13 +309,27 @@ def load_kde_palette(kdeglobals_path: Path | None = None) -> dict[str, Any]:
             return _rgb_to_hex(cp.get(section, key), fallback)
         return fallback
 
-    if has_kdeglobals and cp.has_section("Colors:Window"):
-        window_bg = get("Colors:Window", "BackgroundNormal", "#202329")
-        is_dark = _luminance(window_bg) < 0.5
+    kde_has_window = has_kdeglobals and cp.has_section("Colors:Window")
+    if kde_has_window:
+        kde_window_bg = get("Colors:Window", "BackgroundNormal", "#202329")
+        system_is_dark = _luminance(kde_window_bg) < 0.5
     else:
+        kde_window_bg = ""
         portal_dark = detect_portal_prefers_dark()
-        is_dark = True if portal_dark is None else portal_dark
-        window_bg = "#11141a" if is_dark else "#f6f5f4"
+        system_is_dark = True if portal_dark is None else portal_dark
+
+    mode = str(theme_mode or "auto").strip().lower()
+    if mode == "dark":
+        is_dark = True
+    elif mode == "light":
+        is_dark = False
+    else:
+        mode = "auto"
+        is_dark = system_is_dark
+
+    # Only reuse KDE surface/foreground colors when system polarity matches the active theme;
+    # otherwise fall back to clean neutral colors so forced Light/Dark remains fully readable.
+    kde_polarity_matches = kde_has_window and (system_is_dark == is_dark)
 
     if is_dark:
         # Deep neutral dark hierarchy (GitHub/VS Code Dark inspired) so cards stay
@@ -291,16 +355,17 @@ def load_kde_palette(kdeglobals_path: Path | None = None) -> dict[str, Any]:
             "codeBg": "#242a36",
         }
     else:
+        window_bg = kde_window_bg if kde_polarity_matches else "#f6f5f4"
         defaults = {
             "windowBg": window_bg,
-            "surface": get("Colors:View", "BackgroundNormal", "#fcfcfc"),
-            "surfaceAlt": get("Colors:View", "BackgroundAlternate", "#eff0f1"),
+            "surface": get("Colors:View", "BackgroundNormal", "#fcfcfc") if kde_polarity_matches else "#ffffff",
+            "surfaceAlt": get("Colors:View", "BackgroundAlternate", "#eff0f1") if kde_polarity_matches else "#eef0f3",
             "sidebar": "#eef0f2",
             "card": "#ffffff",
             "cardHover": "#e8ecef",
             "border": "#cfd5db",
-            "text": get("Colors:Window", "ForegroundNormal", "#232629"),
-            "textMuted": get("Colors:Window", "ForegroundInactive", "#6c757d"),
+            "text": get("Colors:Window", "ForegroundNormal", "#232629") if kde_polarity_matches else "#232629",
+            "textMuted": get("Colors:Window", "ForegroundInactive", "#6c757d") if kde_polarity_matches else "#5c6470",
             "accent": get("Colors:Window", "ForegroundActive", "#1d99f3"),
             "accentHover": get("Colors:Window", "DecorationHover", "#3daee9"),
             "accentSoft": "#d8eefb",
@@ -311,4 +376,5 @@ def load_kde_palette(kdeglobals_path: Path | None = None) -> dict[str, Any]:
             "codeBg": "#f3f5f7",
         }
     defaults["isDark"] = is_dark
+    defaults["mode"] = mode
     return defaults

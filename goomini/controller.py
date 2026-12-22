@@ -145,7 +145,7 @@ class GoominiController(QObject):
         super().__init__(parent)
         self._settings = settings or load_settings()
         self._desktop_env = detect_desktop_environment()
-        self._palette = load_kde_palette()
+        self._palette = load_kde_palette(theme_mode=self._settings.theme_mode)
         self._agy_version = ""
         self._agy_updating = False
         self._agy_update_status = ""
@@ -586,6 +586,18 @@ class GoominiController(QObject):
     @Property("QVariantMap", notify=settingsChanged)
     def settingsMap(self) -> dict[str, Any]:
         return self._settings.to_dict()
+
+    @Property(str, notify=settingsChanged)
+    def themeMode(self) -> str:
+        return self._settings.theme_mode
+
+    @Property(int, notify=settingsChanged)
+    def uiZoom(self) -> int:
+        return self._settings.ui_zoom
+
+    @Property(float, notify=settingsChanged)
+    def uiScale(self) -> float:
+        return round(self._settings.ui_zoom / 100.0, 3)
 
     @Property(str, notify=agyVersionChanged)
     def agyVersion(self) -> str:
@@ -2743,6 +2755,7 @@ class GoominiController(QObject):
         data = self._settings.to_dict()
         data.update(patch)
         old_sandbox = self._settings.sandbox
+        old_theme_mode = self._settings.theme_mode
         self._settings = Settings.from_dict(data)
         save_settings(self._settings)
         self._usage_timer.setInterval(max(30, self._settings.usage_refresh_seconds) * 1000)
@@ -2751,13 +2764,87 @@ class GoominiController(QObject):
                 self._remote_update_timer.start()
         else:
             self._remote_update_timer.stop()
+        if self._settings.theme_mode != old_theme_mode:
+            self.reloadTheme()
         self.settingsChanged.emit()
         if self._settings.sandbox != old_sandbox:
             self.reconnect()
 
+    @Slot(str)
+    def setThemeMode(self, mode: str) -> None:
+        norm = str(mode or "auto").strip().lower()
+        if norm not in ("auto", "light", "dark"):
+            norm = "auto"
+        if norm == self._settings.theme_mode:
+            return
+        self._settings.theme_mode = norm
+        save_settings(self._settings)
+        self.reloadTheme()
+        self.settingsChanged.emit()
+
+    @Slot()
+    def cycleThemeMode(self) -> None:
+        order = ("auto", "light", "dark")
+        curr = self._settings.theme_mode if self._settings.theme_mode in order else "auto"
+        nxt = order[(order.index(curr) + 1) % len(order)]
+        self.setThemeMode(nxt)
+
+    @Slot(int)
+    def setUiZoom(self, zoom: int) -> None:
+        clamped = max(75, min(150, int(zoom)))
+        if clamped == self._settings.ui_zoom:
+            return
+        self._settings.ui_zoom = clamped
+        save_settings(self._settings)
+        self.settingsChanged.emit()
+
+    @Slot(int)
+    def adjustUiZoom(self, delta: int) -> None:
+        self.setUiZoom(self._settings.ui_zoom + int(delta))
+
+    @Slot(int, int, int, int, bool)
+    def saveWindowState(self, x: int, y: int, width: int, height: int, maximized: bool) -> None:
+        changed = False
+        is_max = bool(maximized)
+        if self._settings.window_maximized != is_max:
+            self._settings.window_maximized = is_max
+            changed = True
+        if not is_max:
+            w = max(820, int(width))
+            h = max(540, int(height))
+            if self._settings.window_width != w:
+                self._settings.window_width = w
+                changed = True
+            if self._settings.window_height != h:
+                self._settings.window_height = h
+                changed = True
+            if self._settings.window_x != int(x):
+                self._settings.window_x = int(x)
+                changed = True
+            if self._settings.window_y != int(y):
+                self._settings.window_y = int(y)
+                changed = True
+        if changed:
+            save_settings(self._settings)
+            self.settingsChanged.emit()
+
+    @Slot(int, int)
+    def saveHudState(self, width: int, height: int) -> None:
+        w = max(520, int(width))
+        h = max(320, int(height))
+        if self._settings.hud_expanded_width != w or self._settings.hud_expanded_height != h:
+            self._settings.hud_expanded_width = w
+            self._settings.hud_expanded_height = h
+            save_settings(self._settings)
+            self.settingsChanged.emit()
+
     @Slot()
     def reloadTheme(self) -> None:
-        self._palette = load_kde_palette()
+        self._palette = load_kde_palette(theme_mode=self._settings.theme_mode)
+        self._messages_model.rerender_all()
+        if self._hud_response_raw:
+            self._hud_response_html = self._render_markdown(self._hud_response_raw)
+            self.hudStateChanged.emit()
         self.themeChanged.emit()
 
     # ── External D-Bus / KRunner / Dolphin entrypoints ────────────────────
