@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version à packager (laisser vide = auto depuis gemdesk/__init__.py)"
+        description: "Version à packager (laisser vide = auto depuis goomini/__init__.py)"
         required: false
         default: ""
       channel:
@@ -52,7 +52,7 @@ jobs:
       - name: Determine version, channel, and release metadata
         id: meta
         run: |
-          BASE_VER="$(sed -n 's/^__version__ = "\([^"]*\)"/\1/p' gemdesk/__init__.py)"
+          BASE_VER="$(sed -n 's/^__version__ = "\([^"]*\)"/\1/p' goomini/__init__.py)"
           SHORT_SHA="$(git rev-parse --short=7 HEAD)"
           REF="${GITHUB_REF}"
           REF_NAME="${GITHUB_REF_NAME}"
@@ -64,13 +64,13 @@ jobs:
               CHANNEL="unstable"
               IS_PRE="true"
               MAKE_LATEST="false"
-              RELEASE_TITLE="Gemdesk ${TAG} (unstable)"
+              RELEASE_TITLE="Goomini ${TAG} (unstable)"
               CLEAN_ROLLING="false"
             else
               CHANNEL="stable"
               IS_PRE="false"
               MAKE_LATEST="true"
-              RELEASE_TITLE="Gemdesk ${TAG}"
+              RELEASE_TITLE="Goomini ${TAG}"
               CLEAN_ROLLING="false"
             fi
             PUB="true"
@@ -88,13 +88,13 @@ jobs:
               TAG="unstable"
               IS_PRE="true"
               MAKE_LATEST="false"
-              RELEASE_TITLE="Gemdesk Unstable (${VER})"
+              RELEASE_TITLE="Goomini Unstable (${VER})"
               CLEAN_ROLLING="true"
             else
               TAG="stable"
               IS_PRE="false"
               MAKE_LATEST="true"
-              RELEASE_TITLE="Gemdesk Stable (${VER})"
+              RELEASE_TITLE="Goomini Stable (${VER})"
               CLEAN_ROLLING="true"
             fi
             PUB="${{ inputs.publish_release || 'true' }}"
@@ -105,7 +105,7 @@ jobs:
             TAG="v${BASE_VER}"
             IS_PRE="false"
             MAKE_LATEST="true"
-            RELEASE_TITLE="Gemdesk v${VER}"
+            RELEASE_TITLE="Goomini v${VER}"
             CLEAN_ROLLING="false"
             PUB="true"
           else
@@ -177,7 +177,7 @@ jobs:
           ARCH: x86_64
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
-          chmod +x packaging/AppRun packaging/build_appimage.sh bin/gemdesk scripts/install.sh scripts/uninstall.sh
+          chmod +x packaging/AppRun packaging/build_appimage.sh bin/goomini scripts/install.sh scripts/uninstall.sh
           ./packaging/build_appimage.sh
           ls -lh dist/
 
@@ -187,7 +187,7 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
           CHANNEL: ${{ steps.meta.outputs.channel }}
         run: |
-          APP="dist/Gemdesk-${VERSION}-x86_64.AppImage"
+          APP="dist/Goomini-${VERSION}-x86_64.AppImage"
           test -x "$APP"
           test -f "${APP}.zsync"
           test -f "${APP}.sha256"
@@ -203,11 +203,11 @@ jobs:
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: gemdesk-${{ steps.meta.outputs.channel }}-x86_64
+          name: goomini-${{ steps.meta.outputs.channel }}-x86_64
           path: |
-            dist/Gemdesk-*-x86_64.AppImage
-            dist/Gemdesk-*-x86_64.AppImage.zsync
-            dist/Gemdesk-*-x86_64.AppImage.sha256
+            dist/Goomini-*-x86_64.AppImage
+            dist/Goomini-*-x86_64.AppImage.zsync
+            dist/Goomini-*-x86_64.AppImage.sha256
 
       - name: Clean old assets on rolling release tag
         if: steps.meta.outputs.publish == 'true' && steps.meta.outputs.clean_rolling == 'true'
@@ -234,6 +234,6 @@ jobs:
           make_latest: ${{ steps.meta.outputs.make_latest }}
           generate_release_notes: true
           files: |
-            dist/Gemdesk-${{ steps.meta.outputs.version }}-x86_64.AppImage
-            dist/Gemdesk-${{ steps.meta.outputs.version }}-x86_64.AppImage.zsync
-            dist/Gemdesk-${{ steps.meta.outputs.version }}-x86_64.AppImage.sha256
+            dist/Goomini-${{ steps.meta.outputs.version }}-x86_64.AppImage
+            dist/Goomini-${{ steps.meta.outputs.version }}-x86_64.AppImage.zsync
+            dist/Goomini-${{ steps.meta.outputs.version }}-x86_64.AppImage.sha256

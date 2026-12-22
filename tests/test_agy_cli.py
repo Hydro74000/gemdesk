@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from gemdesk.agy_cli import (
+from goomini.agy_cli import (
     parse_auth_status,
     parse_conversations_output,
     parse_models_output,

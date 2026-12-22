@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gemdesk.dbus_service import match_krunner_query
-from gemdesk.desktop_helpers import encode_file_to_acp_block
+from goomini.dbus_service import match_krunner_query
+from goomini.desktop_helpers import encode_file_to_acp_block
 
 
 class TestKRunnerAndDesktop(unittest.TestCase):

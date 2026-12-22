@@ -24,4 +24,4 @@ if [ -z "${SSL_CERT_FILE:-}" ]; then
   done
 fi
 
-exec "$HERE/usr/bin/gemdesk" "$@"
+exec "$HERE/usr/bin/goomini" "$@"

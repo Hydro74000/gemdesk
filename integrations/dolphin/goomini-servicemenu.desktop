@@ -1,0 +1,17 @@
+[Desktop Entry]
+Name=Goomini (Gemini)
+Type=Service
+MimeType=all/allfiles;inode/directory;
+Actions=goomini-attach;goomini-ask;
+X-KDE-Submenu=Goomini (Gemini)
+X-KDE-StartupNotify=false
+
+[Desktop Action goomini-attach]
+Name=Envoyer vers Goomini
+Icon=org.goomini
+Exec=goomini --attach %F
+
+[Desktop Action goomini-ask]
+Name=Analyser / résumer avec Goomini
+Icon=document-preview
+Exec=goomini --ask-files %F

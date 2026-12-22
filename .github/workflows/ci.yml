@@ -59,15 +59,15 @@ jobs:
           from PySide6.QtCore import QUrl
           from PySide6.QtWidgets import QApplication
           from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
-          from gemdesk.controller import GemdeskController
+          from goomini.controller import GoominiController
 
           app = QApplication(sys.argv)
-          ctrl = GemdeskController()
+          ctrl = GoominiController()
           eng = QQmlApplicationEngine()
           eng.rootContext().setContextProperty("backend", ctrl)
 
           errors = 0
-          for qml_file in sorted(Path("gemdesk/qml").resolve().glob("*.qml")):
+          for qml_file in sorted(Path("goomini/qml").resolve().glob("*.qml")):
               comp = QQmlComponent(eng, QUrl.fromLocalFile(str(qml_file)))
               if comp.isError():
                   print(f"FAIL {qml_file.name}: {comp.errorString()}")
@@ -79,9 +79,9 @@ jobs:
 
       - name: Validate shell scripts, JSON metadata, and .desktop files
         run: |
-          bash -n bin/gemdesk scripts/install.sh scripts/uninstall.sh packaging/AppRun packaging/build_appimage.sh
-          python3 -m json.tool integrations/plasmoid/org.gemdesk.quota/metadata.json >/dev/null
+          bash -n bin/goomini scripts/install.sh scripts/uninstall.sh packaging/AppRun packaging/build_appimage.sh
+          python3 -m json.tool integrations/plasmoid/org.goomini.quota/metadata.json >/dev/null
           desktop-file-validate \
-            integrations/desktop/org.gemdesk.desktop \
-            integrations/desktop/org.gemdesk.hud.desktop \
-            integrations/desktop/org.gemdesk.hud-new.desktop
+            integrations/desktop/org.goomini.desktop \
+            integrations/desktop/org.goomini.hud.desktop \
+            integrations/desktop/org.goomini.hud-new.desktop

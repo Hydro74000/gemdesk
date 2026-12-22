@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from gemdesk.web_chat import (
+from goomini.web_chat import (
     GEMINI_WEB_URL,
     build_task_to_web_brief,
     find_gemini_web_launcher,
@@ -34,7 +34,7 @@ class TestWebChat(unittest.TestCase):
             {"role": "user", "rawText": "Token test: sk-abcdefghijklmnopqrstuvwxyz12345"},
         ]
         brief = build_task_to_web_brief("Déploiement", msgs)
-        self.assertIn("# Contexte depuis Gemdesk Task — Déploiement", brief)
+        self.assertIn("# Contexte depuis Goomini Task — Déploiement", brief)
         self.assertIn("Comment déployer ?", brief)
         self.assertIn("Utilise `docker compose up`.", brief)
         self.assertNotIn("secret cmd", brief)
@@ -74,7 +74,7 @@ class TestWebChat(unittest.TestCase):
 
     def test_open_gemini_web_focuses_existing_without_spawning(self) -> None:
         with (
-            patch("gemdesk.web_chat.focus_gemini_web_window", return_value=True) as mock_focus,
+            patch("goomini.web_chat.focus_gemini_web_window", return_value=True) as mock_focus,
             patch("subprocess.Popen") as mock_popen,
         ):
             ok, info = open_gemini_web()
@@ -85,9 +85,9 @@ class TestWebChat(unittest.TestCase):
 
     def test_open_gemini_web_spawns_when_no_existing_window(self) -> None:
         with (
-            patch("gemdesk.web_chat.focus_gemini_web_window", return_value=False) as mock_focus,
-            patch("gemdesk.web_chat._focus_gemini_via_gnome_or_wmctrl", return_value=False) as mock_gnome,
-            patch("gemdesk.web_chat.find_gemini_web_launcher", return_value=["flatpak", "run", "com.google.Chrome", f"--app={GEMINI_WEB_URL}"]),
+            patch("goomini.web_chat.focus_gemini_web_window", return_value=False) as mock_focus,
+            patch("goomini.web_chat._focus_gemini_via_gnome_or_wmctrl", return_value=False) as mock_gnome,
+            patch("goomini.web_chat.find_gemini_web_launcher", return_value=["flatpak", "run", "com.google.Chrome", f"--app={GEMINI_WEB_URL}"]),
             patch("subprocess.Popen") as mock_popen,
         ):
             ok, _ = open_gemini_web()
@@ -98,8 +98,8 @@ class TestWebChat(unittest.TestCase):
 
     def test_open_gemini_web_uses_gnome_or_wmctrl_fallback(self) -> None:
         with (
-            patch("gemdesk.web_chat.focus_gemini_web_window", return_value=False),
-            patch("gemdesk.web_chat._focus_gemini_via_gnome_or_wmctrl", return_value=True) as mock_gnome,
+            patch("goomini.web_chat.focus_gemini_web_window", return_value=False),
+            patch("goomini.web_chat._focus_gemini_via_gnome_or_wmctrl", return_value=True) as mock_gnome,
             patch("subprocess.Popen") as mock_popen,
         ):
             ok, info = open_gemini_web()

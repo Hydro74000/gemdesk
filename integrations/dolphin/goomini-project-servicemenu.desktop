@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Goomini (Projet)
+Type=Service
+MimeType=inode/directory;
+Actions=goomini-project;
+X-KDE-Submenu=Goomini (Gemini)
+X-KDE-StartupNotify=false
+
+[Desktop Action goomini-project]
+Name=Ouvrir comme projet dans Goomini
+Icon=folder-development
+Exec=goomini --project-dir %u

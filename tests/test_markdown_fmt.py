@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from gemdesk.markdown_fmt import markdown_to_qt_html
+from goomini.markdown_fmt import markdown_to_qt_html
 
 
 class TestMarkdownFmt(unittest.TestCase):

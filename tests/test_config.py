@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gemdesk.config import Settings, add_recent_project, detect_desktop_environment, load_kde_palette, load_settings, save_settings
+from goomini.config import Settings, add_recent_project, detect_desktop_environment, load_kde_palette, load_settings, save_settings
 
 
 class TestConfig(unittest.TestCase):
@@ -60,13 +60,30 @@ class TestConfig(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             missing = Path(tmp) / "no_kdeglobals"
-            with mock.patch("gemdesk.config.detect_portal_prefers_dark", return_value=False):
+            with mock.patch("goomini.config.detect_portal_prefers_dark", return_value=False):
                 pal = load_kde_palette(missing)
                 self.assertFalse(pal["isDark"])
-            with mock.patch("gemdesk.config.detect_portal_prefers_dark", return_value=True):
+            with mock.patch("goomini.config.detect_portal_prefers_dark", return_value=True):
                 pal = load_kde_palette(missing)
                 self.assertTrue(pal["isDark"])
                 self.assertEqual(pal["card"], "#161a22")
+
+    def test_legacy_gemdesk_settings_auto_migrated(self) -> None:
+        import os
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_home = Path(tmp)
+            legacy_dir = cfg_home / "gemdesk"
+            legacy_dir.mkdir(parents=True)
+            (legacy_dir / "settings.json").write_text('{"default_model": "gemini-helium", "sidebar_collapsed": true}\n', encoding="utf-8")
+
+            with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(cfg_home)}, clear=False):
+                loaded = load_settings()
+                self.assertEqual(loaded.default_model, "gemini-helium")
+                self.assertTrue(loaded.sidebar_collapsed)
+                migrated = cfg_home / "goomini" / "settings.json"
+                self.assertTrue(migrated.exists())
 
 
 if __name__ == "__main__":

@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from gemdesk.config import project_root
-from gemdesk.installer import check_integrations_status, install_integrations
+from goomini.config import project_root
+from goomini.installer import check_integrations_status, install_integrations
 
 
 class TestInstaller(unittest.TestCase):
@@ -45,13 +45,13 @@ class TestInstaller(unittest.TestCase):
             st = check_integrations_status(data_home=data, config_home=cfg, bin_dir=bdir)
             self.assertTrue(st["installed"])
             self.assertEqual(st["missing"], [])
-            self.assertTrue((bdir / "gemdesk").is_symlink())
-            self.assertTrue((data / "applications" / "org.gemdesk.hud-new.desktop").exists())
+            self.assertTrue((bdir / "goomini").is_symlink())
+            self.assertTrue((data / "applications" / "org.goomini.hud-new.desktop").exists())
 
     def test_install_from_appimage_uses_real_appimage_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            fake_appimage = root / "Gemdesk.AppImage"
+            fake_appimage = root / "Goomini.AppImage"
             fake_appimage.write_text("#!/bin/sh\n", encoding="utf-8")
             fake_appimage.chmod(0o755)
 
@@ -64,7 +64,7 @@ class TestInstaller(unittest.TestCase):
                     run_system_tools=False,
                 )
             self.assertTrue(ok, msg)
-            target = os.readlink(root / "bin" / "gemdesk")
+            target = os.readlink(root / "bin" / "goomini")
             self.assertEqual(target, str(fake_appimage.resolve()))
             self.assertNotIn("/tmp/.mount_", target)
 
@@ -81,9 +81,9 @@ class TestInstaller(unittest.TestCase):
                 bin_dir=bdir,
                 run_system_tools=False,
             )
-            launcher = bdir / "gemdesk"
+            launcher = bdir / "goomini"
             launcher.unlink()
-            launcher.symlink_to("/tmp/.mount_GemdesFake/usr/bin/gemdesk")
+            launcher.symlink_to("/tmp/.mount_GoominiFake/usr/bin/goomini")
 
             st = check_integrations_status(data_home=data, config_home=cfg, bin_dir=bdir)
             self.assertFalse(st["installed"])

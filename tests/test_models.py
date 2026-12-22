@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from gemdesk.models import ConversationsModel, extract_plan_steps, is_update_steps_call, update_tool_call_entry
+from goomini.models import ConversationsModel, extract_plan_steps, is_update_steps_call, update_tool_call_entry
 
 
 class TestConversationsModel(unittest.TestCase):
@@ -56,10 +56,10 @@ class TestConversationsModel(unittest.TestCase):
     def test_replay_builder_splits_turns_cleanly(self) -> None:
         import sys
         from PySide6.QtCore import QCoreApplication
-        from gemdesk.controller import GemdeskController
+        from goomini.controller import GoominiController
 
         _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
-        ctrl = GemdeskController()
+        ctrl = GoominiController()
         events = [
             {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "Q1"}},
             {"sessionUpdate": "tool_call", "toolCallId": "t1", "title": "ls", "status": "in_progress"},
@@ -81,10 +81,10 @@ class TestConversationsModel(unittest.TestCase):
     def test_replay_builder_separates_chunks_across_tool_calls(self) -> None:
         import sys
         from PySide6.QtCore import QCoreApplication
-        from gemdesk.controller import GemdeskController
+        from goomini.controller import GoominiController
 
         _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
-        ctrl = GemdeskController()
+        ctrl = GoominiController()
         events = [
             {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "Go"}},
             {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Part 1."}},
@@ -114,10 +114,10 @@ class TestConversationsModel(unittest.TestCase):
         import sys
         from unittest.mock import MagicMock
         from PySide6.QtCore import QCoreApplication
-        from gemdesk.controller import GemdeskController
+        from goomini.controller import GoominiController
 
         _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
-        ctrl = GemdeskController()
+        ctrl = GoominiController()
         ctrl._connected = True
         ctrl._acp = MagicMock()
         ctrl._conversations_model.set_items(
@@ -155,10 +155,10 @@ class TestConversationsModel(unittest.TestCase):
         import sys
         from unittest.mock import MagicMock
         from PySide6.QtCore import QCoreApplication
-        from gemdesk.controller import GemdeskController
+        from goomini.controller import GoominiController
 
         _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
-        ctrl = GemdeskController()
+        ctrl = GoominiController()
         ctrl._connected = True
         ctrl._acp = MagicMock()
         ctrl._current_session_id = "s1"
@@ -197,10 +197,10 @@ class TestConversationsModel(unittest.TestCase):
         import sys
         from unittest.mock import MagicMock
         from PySide6.QtCore import QCoreApplication
-        from gemdesk.controller import GemdeskController
+        from goomini.controller import GoominiController
 
         _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
-        ctrl = GemdeskController()
+        ctrl = GoominiController()
         ctrl._connected = True
         ctrl._acp = MagicMock()
         ctrl._current_session_id = "main-sess-1"
@@ -228,10 +228,10 @@ class TestConversationsModel(unittest.TestCase):
         import sys
         from unittest.mock import MagicMock
         from PySide6.QtCore import QCoreApplication
-        from gemdesk.controller import GemdeskController
+        from goomini.controller import GoominiController
 
         _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
-        ctrl = GemdeskController()
+        ctrl = GoominiController()
         ctrl._connected = True
         ctrl._acp = MagicMock()
         ctrl._current_session_id = ""
@@ -255,10 +255,10 @@ class TestConversationsModel(unittest.TestCase):
         import sys
         from unittest.mock import MagicMock
         from PySide6.QtCore import QCoreApplication
-        from gemdesk.controller import GemdeskController
+        from goomini.controller import GoominiController
 
         _app = QCoreApplication.instance() or QCoreApplication(sys.argv)
-        ctrl = GemdeskController()
+        ctrl = GoominiController()
         ctrl._connected = True
         ctrl._acp = MagicMock()
         ctrl._current_session_id = "orig-1"

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Goomini HUD (Barre rapide)
+Comment=Afficher ou masquer la barre rapide Gemini (Goomini)
+Exec=goomini --toggle-hud
+Icon=org.goomini
+Terminal=false
+Type=Application
+NoDisplay=true
+X-KDE-Shortcuts=Meta+Shift+G

@@ -1,0 +1,28 @@
+[Desktop Entry]
+Name=Goomini
+GenericName=Assistant IA Gemini
+Comment=Intégration desktop KDE Plasma 6 pour Gemini via agy-cli (ACP)
+Exec=goomini --show
+Icon=org.goomini
+Terminal=false
+Type=Application
+Categories=Utility;
+Keywords=gemini;ai;ia;agy;antigravity;assistant;chat;
+StartupNotify=true
+StartupWMClass=org.goomini
+Actions=hud;new-conv;capture;
+
+[Desktop Action hud]
+Name=Ouvrir la barre rapide (HUD)
+Icon=org.goomini
+Exec=goomini --toggle-hud
+
+[Desktop Action new-conv]
+Name=Nouvelle conversation
+Icon=list-add
+Exec=goomini --show
+
+[Desktop Action capture]
+Name=Capturer l'écran et demander
+Icon=spectacle
+Exec=goomini --capture

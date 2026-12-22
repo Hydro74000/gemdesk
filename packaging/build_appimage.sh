@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DEFAULT_VERSION="$(sed -n 's/^__version__ = "\([^"]*\)"/\1/p' "$ROOT_DIR/gemdesk/__init__.py")"
+DEFAULT_VERSION="$(sed -n 's/^__version__ = "\([^"]*\)"/\1/p' "$ROOT_DIR/goomini/__init__.py")"
 VERSION="${VERSION:-${DEFAULT_VERSION:-0.1.1}}"
 CHANNEL="${CHANNEL:-stable}"   # stable | unstable
 ARCH="${ARCH:-x86_64}"
@@ -33,17 +33,17 @@ fi
 BUILD_DIR="$ROOT_DIR/.build"
 APPDIR="$BUILD_DIR/AppDir"
 DIST_DIR="$ROOT_DIR/dist"
-OUT_BASENAME="Gemdesk-${VERSION}-${ARCH}.AppImage"
+OUT_BASENAME="Goomini-${VERSION}-${ARCH}.AppImage"
 OUT_IMAGE="$DIST_DIR/${OUT_BASENAME}"
 OUT_ZSYNC="${OUT_IMAGE}.zsync"
 OUT_SHA="${OUT_IMAGE}.sha256"
-CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/gemdesk-build"
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/goomini-build"
 APPIMAGETOOL="$CACHE_DIR/appimagetool-${ARCH}.AppImage"
 
-GITHUB_REPO="${GITHUB_REPOSITORY:-Hydro74000/gemdesk}"
+GITHUB_REPO="${GITHUB_REPOSITORY:-Hydro74000/goomini}"
 REPO_OWNER="${GITHUB_REPO%%/*}"
 REPO_NAME="${GITHUB_REPO#*/}"
-UPDATE_INFO="gh-releases-zsync|${REPO_OWNER}|${REPO_NAME}|${UPDATE_TAG}|Gemdesk-*-${ARCH}.AppImage.zsync"
+UPDATE_INFO="gh-releases-zsync|${REPO_OWNER}|${REPO_NAME}|${UPDATE_TAG}|Goomini-*-${ARCH}.AppImage.zsync"
 
 mkdir -p "$BUILD_DIR" "$DIST_DIR" "$CACHE_DIR"
 
@@ -60,7 +60,7 @@ rm -rf "$BUILD_DIR/pyi-work" "$BUILD_DIR/pyi-dist" "$APPDIR"
   --clean \
   --workpath "$BUILD_DIR/pyi-work" \
   --distpath "$BUILD_DIR/pyi-dist" \
-  "$ROOT_DIR/packaging/gemdesk.spec"
+  "$ROOT_DIR/packaging/goomini.spec"
 
 echo "==> [3/5] Assemblage de l'AppDir (desktop + icône + AppStream metadata)…"
 mkdir -p \
@@ -69,38 +69,38 @@ mkdir -p \
   "$APPDIR/usr/share/icons/hicolor/scalable/apps" \
   "$APPDIR/usr/share/metainfo"
 
-cp -a "$BUILD_DIR/pyi-dist/gemdesk/"* "$APPDIR/usr/bin/"
+cp -a "$BUILD_DIR/pyi-dist/goomini/"* "$APPDIR/usr/bin/"
 cp "$ROOT_DIR/packaging/AppRun" "$APPDIR/AppRun"
 chmod +x "$APPDIR/AppRun"
 
 # Desktop entry stamped with X-AppImage-Version for Gear Lever & desktop integration.
-# Using 3-segment rDNS ID org.gemdesk.app satisfies appstreamcli AND appimagetool with 0 warnings.
-cp "$ROOT_DIR/integrations/desktop/org.gemdesk.desktop" "$APPDIR/org.gemdesk.app.desktop"
-printf '\nX-AppImage-Version=%s\n' "$VERSION" >> "$APPDIR/org.gemdesk.app.desktop"
-cp "$APPDIR/org.gemdesk.app.desktop" "$APPDIR/usr/share/applications/org.gemdesk.app.desktop"
+# Using 3-segment rDNS ID org.goomini.app satisfies appstreamcli AND appimagetool with 0 warnings.
+cp "$ROOT_DIR/integrations/desktop/org.goomini.desktop" "$APPDIR/org.goomini.app.desktop"
+printf '\nX-AppImage-Version=%s\n' "$VERSION" >> "$APPDIR/org.goomini.app.desktop"
+cp "$APPDIR/org.goomini.app.desktop" "$APPDIR/usr/share/applications/org.goomini.app.desktop"
 
 # AppStream metadata stamped with version and date (channel-agnostic).
 sed \
   -e "s/__VERSION__/${VERSION}/g" \
   -e "s/__DATE__/${BUILD_DATE}/g" \
-  "$ROOT_DIR/integrations/metainfo/org.gemdesk.metainfo.xml" \
-  > "$APPDIR/usr/share/metainfo/org.gemdesk.app.appdata.xml"
+  "$ROOT_DIR/integrations/metainfo/org.goomini.metainfo.xml" \
+  > "$APPDIR/usr/share/metainfo/org.goomini.app.appdata.xml"
 
 if command -v appstreamcli >/dev/null 2>&1; then
   appstreamcli validate-tree --no-net "$APPDIR"
 fi
 
 # Icons (SVG + 256px PNG for .DirIcon)
-cp "$ROOT_DIR/integrations/icons/org.gemdesk.svg" "$APPDIR/org.gemdesk.svg"
-cp "$ROOT_DIR/integrations/icons/org.gemdesk.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/org.gemdesk.svg"
+cp "$ROOT_DIR/integrations/icons/org.goomini.svg" "$APPDIR/org.goomini.svg"
+cp "$ROOT_DIR/integrations/icons/org.goomini.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/org.goomini.svg"
 if command -v rsvg-convert >/dev/null 2>&1; then
-  rsvg-convert -w 256 -h 256 "$ROOT_DIR/integrations/icons/org.gemdesk.svg" -o "$APPDIR/org.gemdesk.png"
-  ln -sf "org.gemdesk.png" "$APPDIR/.DirIcon"
+  rsvg-convert -w 256 -h 256 "$ROOT_DIR/integrations/icons/org.goomini.svg" -o "$APPDIR/org.goomini.png"
+  ln -sf "org.goomini.png" "$APPDIR/.DirIcon"
 elif command -v magick >/dev/null 2>&1; then
-  magick -background none "$ROOT_DIR/integrations/icons/org.gemdesk.svg" -resize 256x256 "$APPDIR/org.gemdesk.png"
-  ln -sf "org.gemdesk.png" "$APPDIR/.DirIcon"
+  magick -background none "$ROOT_DIR/integrations/icons/org.goomini.svg" -resize 256x256 "$APPDIR/org.goomini.png"
+  ln -sf "org.goomini.png" "$APPDIR/.DirIcon"
 else
-  ln -sf "org.gemdesk.svg" "$APPDIR/.DirIcon"
+  ln -sf "org.goomini.svg" "$APPDIR/.DirIcon"
 fi
 
 echo "==> [4/5] Génération de l'AppImage + updateinfo zsync (${UPDATE_INFO})…"

@@ -10,7 +10,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from gemdesk.acp_client import AcpClient, AcpError
+from goomini.acp_client import AcpClient, AcpError
 
 FAKE_ACP_SERVER = r'''#!/usr/bin/env python3
 import json, sys

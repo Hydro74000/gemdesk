@@ -1,0 +1,19 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Goomini"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Affiche le quota Gemini (agy-cli) et permet d'ouvrir rapidement Goomini.",
+        "EnabledByDefault": true,
+        "Icon": "org.goomini",
+        "Id": "org.goomini.quota",
+        "License": "MIT",
+        "Name": "Goomini Quota",
+        "Version": "0.1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

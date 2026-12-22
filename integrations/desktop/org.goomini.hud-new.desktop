@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Goomini HUD (Nouvelle discussion)
+Comment=Ouvrir la barre rapide Gemini sur une nouvelle conversation
+Exec=goomini --hud-new
+Icon=org.goomini
+Terminal=false
+Type=Application
+NoDisplay=true
+X-KDE-Shortcuts=Meta+Ctrl+G

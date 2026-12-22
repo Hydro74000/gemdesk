@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gemdesk.self_update import (
+from goomini.self_update import (
     appimage_fingerprint,
     build_ssl_context,
     detect_channel,
@@ -34,22 +34,22 @@ class TestSelfUpdate(unittest.TestCase):
     def test_channel_detection(self) -> None:
         self.assertEqual(detect_channel("stable", "0.2.0-devel.abc", ""), "stable")
         self.assertEqual(detect_channel("unstable", "0.1.1", ""), "unstable")
-        self.assertEqual(detect_channel("auto", "0.2.0", "Gemdesk-0.2.0-devel.abc-unstable-x86_64.AppImage"), "unstable")
-        self.assertEqual(detect_channel("auto", "0.1.1", "Gemdesk-0.1.1-stable-x86_64.AppImage"), "stable")
+        self.assertEqual(detect_channel("auto", "0.2.0", "Goomini-0.2.0-devel.abc-unstable-x86_64.AppImage"), "unstable")
+        self.assertEqual(detect_channel("auto", "0.1.1", "Goomini-0.1.1-stable-x86_64.AppImage"), "stable")
 
     def test_parse_github_release_and_availability(self) -> None:
         payload = {
             "tag_name": "unstable",
-            "html_url": "https://github.com/Hydro74000/gemdesk/releases/tag/unstable",
+            "html_url": "https://github.com/Hydro74000/goomini/releases/tag/unstable",
             "body": "notes",
             "assets": [
                 {
-                    "name": "Gemdesk-0.2.0-devel.a798b72-unstable-x86_64.AppImage",
+                    "name": "Goomini-0.2.0-devel.a798b72-unstable-x86_64.AppImage",
                     "browser_download_url": "https://example.com/app.AppImage",
                     "digest": "sha256:" + "a" * 64,
                 },
                 {
-                    "name": "Gemdesk-0.2.0-devel.a798b72-unstable-x86_64.AppImage.sha256",
+                    "name": "Goomini-0.2.0-devel.a798b72-unstable-x86_64.AppImage.sha256",
                     "browser_download_url": "https://example.com/app.AppImage.sha256",
                 },
             ],
@@ -60,16 +60,16 @@ class TestSelfUpdate(unittest.TestCase):
         self.assertEqual(rel.version, "0.2.0-devel.a798b72")
         self.assertEqual(rel.asset_digest, "a" * 64)
         self.assertEqual(extract_asset_version(rel.asset_name), "0.2.0-devel.a798b72")
-        self.assertEqual(extract_asset_version("Gemdesk-0.2.0-devel.a798b72-x86_64.AppImage"), "0.2.0-devel.a798b72")
-        self.assertEqual(extract_asset_version("Gemdesk-0.2.0-x86_64.AppImage"), "0.2.0")
+        self.assertEqual(extract_asset_version("Goomini-0.2.0-devel.a798b72-x86_64.AppImage"), "0.2.0-devel.a798b72")
+        self.assertEqual(extract_asset_version("Goomini-0.2.0-x86_64.AppImage"), "0.2.0")
 
         self.assertFalse(is_release_update_available(rel, "0.2.0", current_digest="a" * 64))
         self.assertTrue(is_release_update_available(rel, "0.2.0", current_digest="b" * 64))
 
     def test_parse_sha256_and_file_sha256(self) -> None:
-        raw = b"hello gemdesk"
+        raw = b"hello goomini"
         expected = hashlib.sha256(raw).hexdigest()
-        self.assertEqual(parse_sha256_text(f"{expected}  Gemdesk.AppImage\n"), expected)
+        self.assertEqual(parse_sha256_text(f"{expected}  Goomini.AppImage\n"), expected)
         self.assertEqual(parse_sha256_text("invalid"), "")
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "test.bin"
@@ -78,12 +78,12 @@ class TestSelfUpdate(unittest.TestCase):
 
     def test_fingerprint_changes_on_atomic_replace(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            app = Path(tmp) / "Gemdesk.AppImage"
+            app = Path(tmp) / "Goomini.AppImage"
             app.write_bytes(b"old-binary")
             fp1 = appimage_fingerprint(app)
             self.assertIsNotNone(fp1)
 
-            replacement = Path(tmp) / "Gemdesk.AppImage.new"
+            replacement = Path(tmp) / "Goomini.AppImage.new"
             replacement.write_bytes(b"new-binary-updated")
             replacement.replace(app)
             fp2 = appimage_fingerprint(app)

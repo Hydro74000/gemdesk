@@ -3,7 +3,7 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "gemdesk"
+name = "goomini"
 version = "0.3.0"
 description = "Complete KDE Plasma 6 desktop integration for Gemini via agy-cli (ACP)"
 readme = "README.md"
@@ -12,10 +12,10 @@ license = {text = "MIT"}
 dependencies = []
 
 [project.scripts]
-gemdesk = "gemdesk.__main__:main"
+goomini = "goomini.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["gemdesk*"]
+include = ["goomini*"]
 
 [tool.setuptools.package-data]
-gemdesk = ["qml/*.qml"]
+goomini = ["qml/*.qml"]

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from gemdesk.memory import (
+from goomini.memory import (
     allowed_memory_roots,
     compose_frontmatter,
     create_memory_entry,
